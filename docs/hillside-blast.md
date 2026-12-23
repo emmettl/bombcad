@@ -5,8 +5,9 @@ grows"), this is for the eye. The fracture pattern is a Voronoi tessellation cho
 firings are a stylised row at even spacing and time, with no charge masses, hole layouts or
 loadings of any kind; each firing only gives nearby blocks a velocity by the law below. Nothing
 here says anything about real fragmentation, flyrock reach or safe distances, and no code path
-offers it as a blast-design aid. It is an experiment, reachable only from the `hillsideblast`
-command, and it changes nothing in the solver or any existing result.
+offers it as a blast-design aid. It began as an experiment reachable only from the
+`hillsideblast` command; since 10 November 2026 it is also the app's File ▸ New Quarry Face
+(Experimental) window. It changes nothing in the solver or any existing result.
 
 emmettl/bombcad-work#122.
 
