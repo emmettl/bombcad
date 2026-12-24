@@ -1027,7 +1027,9 @@ static inline FloorLook quarryFloor(float3 world) {
     float more = (0.55f + 0.9f * drift) * (1.0f - 0.45f * roads) * (1.0f - 0.5f * damp);
     // The share of cells holding a stone; a stone, drawn 1.4 times `crushedStone`'s size so the
     // stones nearly touch, fills about 0.58 of its cell.
-    float holdGrit = saturate(3.3f * 0.5f * more), holdPebble = saturate(3.3f * 0.34f * more), holdCobble = saturate(3.3f * 0.14f * more);
+    // More cobbles since emmettl/bombcad-work#153 (0.14 of the cells until then): with their outlines
+    // trimmed by the fines, fewer large stones showed than before #151.
+    float holdGrit = saturate(3.3f * 0.5f * more), holdPebble = saturate(3.3f * 0.34f * more), holdCobble = saturate(3.3f * 0.18f * more);
     // Close in, each stone its own colour, outline and facets over the fines; finest first.
     float3 close = fines;
     float3 sizes[3] = {float3(0.035f, 37.0f, 70.0f), float3(0.09f, 31.0f, 30.0f), float3(0.26f, 33.0f, 12.0f)};
@@ -1050,6 +1052,8 @@ static inline FloorLook quarryFloor(float3 world) {
         float soft = pixel / sizes[k].x;
         float facetTone, edgeSoft;
         float buried = fract(cell.z * 31.7f) * fract(cell.z * 3.3f);
+        // A cobble sunk less deep (emmettl/bombcad-work#153), so more of it shows as a large stone.
+        if (k == 2) buried *= 0.6f;
         // Cut by planes at random since emmettl/bombcad-work#151 (a top facet and a ring of sides
         // read as cut gems), the grit as chips split along a ridge (round specks until then); a
         // sunk stone's fines lap over its lower facets.
@@ -1992,8 +1996,10 @@ static inline float3 screeGround(float2 q, float3 world, float detail, float pix
     bool isCobble = cobble.z < 0.28f && cobbleD > -cobbleSoft;
     bool isPebble = !isCobble && pebble.z < 0.75f && pebbleD > -pebbleSoft;
     float contact = 1.0f;
-    if (cobble.z < 0.28f && cobbleD > -0.12f) contact = min(contact, 1.0f - 0.15f * (1.0f - cobbleSunk) * smoothstep(-0.12f, 0.0f, cobbleD));
-    if (pebble.z < 0.75f && pebbleD > -0.14f) contact = min(contact, 1.0f - 0.12f * (1.0f - pebbleSunk) * smoothstep(-0.14f, 0.0f, pebbleD));
+    // Deeper close to a proud stone (emmettl/bombcad-work#153): in shade, where the sun's facets and
+    // shadows are gone, the stones still sit in the grit rather than lying on it as flat polygons.
+    if (cobble.z < 0.28f && cobbleD > -0.12f) contact = min(contact, 1.0f - (1.0f - cobbleSunk) * (0.12f * smoothstep(-0.12f, 0.0f, cobbleD) + 0.1f * smoothstep(-0.04f, 0.0f, cobbleD)));
+    if (pebble.z < 0.75f && pebbleD > -0.14f) contact = min(contact, 1.0f - (1.0f - pebbleSunk) * (0.1f * smoothstep(-0.14f, 0.0f, pebbleD) + 0.08f * smoothstep(-0.05f, 0.0f, pebbleD)));
     // The grit between: a smooth noise (a hash of 2.5 cm cells showed as a mosaic of squares where
     // the stones left it bare).
     float grain = noise3(world * 40.0f);
@@ -2018,6 +2024,10 @@ static inline float3 screeGround(float2 q, float3 world, float detail, float pix
     // a stone's facets differ little, the stones read as outlines drawn on the ground).
     stone = mix(mix(matrixColour * 0.86f, matrixColour, buried), stone, rim);
     float2 slope = (isCobble ? cobbleTilt : pebbleTilt) * (1.0f - 0.4f * buried);
+    // Its steep facets see less of the sky than its top (emmettl/bombcad-work#153): the sky light
+    // alone barely tells a facet from its neighbour, so in shade a stone read as a flat pale polygon
+    // with a faint outline. Darker with steepness, by up to about a fifth, in sun and shade alike.
+    stone *= mix(1.0f, 1.0f - 0.22f * smoothstep(0.3f, 1.6f, length(slope)), rim);
     tilt = float3(slope * detail * rim, 0.0f);
     return mix(mean, stone, detail);
 }
