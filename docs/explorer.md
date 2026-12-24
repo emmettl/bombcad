@@ -591,3 +591,11 @@ leaves a quarter fewer people hurt. The live model alone would have picked walls
 6% fewer: it reads a charge moved less well than a wall put up. The costs are illustrative, in
 dollars, and editable. See [protective design](protective-design.md#the-best-protection-for-a-budget-3-november-2026).
 
+
+## Other ways it could go (24 December 2026)
+
+The Glass and Walls layers can show five of the full estimate's own draws in place of the chances,
+from the mildest to the worst, one at a time or in turn, with words on how far they differ
+(emmettl/bombcad-work#120). On the square with 500 kg, windows break out to about 200 m in the
+mildest and 240 m in the worst, nearly all of it the charge's uncertain size. Written on Linux and
+not yet seen on a screen. See [a spread of outcomes](outcome-spread.md).

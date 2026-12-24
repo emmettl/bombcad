@@ -230,8 +230,13 @@ extension FacadeLoadSurrogate {
     }
 
     /// A side's outcome in one draw: the chance some pane breaks, whether it is blown out, the
-    /// chance a pane is thrown worse than condition 3b, and the chance its openings are blown out.
-    public typealias GlassDraw = (someBroken: Float, blownOut: Bool, thrownPast3b: Float, openingsOut: Float)
+    /// chance a pane is thrown worse than condition 3b, the chance its openings are blown out, the
+    /// panes expected broken as a share, and the share of the rooms' first metres behind it within
+    /// which a person is hurt by the glass thrown (`GlassInjury.zone`).
+    public typealias GlassDraw = (
+        someBroken: Float, blownOut: Bool, thrownPast3b: Float, openingsOut: Float, fraction: Float,
+        hurt: Float
+    )
 
     /// A building side's façade strips, for `glassProbabilities(sides:)`.
     public struct GlassSideStrips: Sendable {
@@ -405,7 +410,11 @@ extension FacadeLoadSurrogate {
                         let out = OpeningsFragility.chance(peakPa: sidePeak)
                         openings += out
                         if keepDraws {
-                            mine.append((Float(glass.anyBroken), isBlown, Float(outcome.worse), Float(out)))
+                            mine.append(
+                                (
+                                    Float(glass.anyBroken), isBlown, Float(outcome.worse), Float(out),
+                                    Float(glass.fraction), Float(zone.hurt)
+                                ))
                         }
                     }
                     let n = Double(draws)
