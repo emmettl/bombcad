@@ -72,6 +72,64 @@ public enum EnvelopePanel {
         return 24 * (positive + negative) / (a * a) / (shape * shape)
     }
 
+    /// Whether a fixed panel's supports yield before its middle does, as UFC 3-340-02 and
+    /// Biggs (1964, chapter 5) build a fixed member's resistance: elastic on the clamped stiffness until
+    /// the moment at the supports reaches their capacity, then on the simply supported stiffness
+    /// up to the same ultimate resistance (`supportsYielding`). Off (the default), a fixed
+    /// reinforced concrete panel or strip is elastic–perfectly plastic on the clamped stiffness up
+    /// to its ultimate resistance, which a fixed one-way strip makes 25% stiffer than UFC's
+    /// equivalent K_E = 307 E I / L⁴, and a square two-way panel about 1.8 times. Set
+    /// `BOMBCAD_FIXED_SUPPORTS_YIELD` to turn it on: a proposal, not yet the default (see
+    /// docs/building-envelopes.md, "Fixed supports that yield").
+    public static let fixedSupportsYield =
+        ProcessInfo.processInfo.environment["BOMBCAD_FIXED_SUPPORTS_YIELD"] != nil
+
+    /// A fixed member's backbone with supports that yield first: the clamped `stiffness` (Pa/m) up
+    /// to `supportYield` (Pa), where the moment at the supports reaches their capacity, then
+    /// `softened` (the simply supported stiffness) up to `ultimate`. Elastic–perfectly plastic on
+    /// `stiffness` when the supports would yield only at or past the ultimate resistance.
+    public static func supportsYielding(
+        stiffness: Double, supportYield: Double, softened: Double, ultimate: Double
+    ) -> [SIMD2<Double>] {
+        guard supportYield < ultimate, softened > 0 else { return [SIMD2(ultimate / stiffness, ultimate)] }
+        let first = supportYield / stiffness
+        return [SIMD2(first, supportYield), SIMD2(first + (ultimate - supportYield) / softened, ultimate)]
+    }
+
+    /// How far a "fixed" reinforced concrete panel's or strip's edges are held against rotation,
+    /// from 0 (simply supported) to 1 (clamped), or nil to take them as clamped (the default). A
+    /// wall in a building is held by the walls, floors and roof it meets, which turn with it: on
+    /// the damage references' isolated and street buildings the detailed walls turned about twice
+    /// as far as clamped ones while elastic (docs/building-envelopes.md, "Edges held part of the
+    /// way"). With a fixity f the panel is elastic on the clamped and simply supported plates'
+    /// compliances weighed by f and 1 − f, until the moment at its edges, taken as f times the
+    /// clamped plate's, reaches their capacity; then simply supported up to the same ultimate
+    /// resistance (`fixedBackbone`). Set `BOMBCAD_EDGE_FIXITY` (0 to 1) to turn it on: a proposal,
+    /// not yet the default.
+    public static let edgeFixity: Double? = ProcessInfo.processInfo.environment["BOMBCAD_EDGE_FIXITY"]
+        .flatMap(Double.init).map { min(max($0, 0), 1) }
+
+    /// The backbone of a member with fixed edges on its `clamped` and `simple` stiffnesses (Pa/m),
+    /// the pressure `supportYield` (Pa) at which a clamped member's supports reach their capacity,
+    /// and its `ultimate` resistance (Pa): with a `fixity` (`edgeFixity`), partly held; else with
+    /// `supportsYield`, clamped until the supports yield (`supportsYielding`); else nil, for the
+    /// clamped line elastic–perfectly plastic.
+    static func fixedBackbone(
+        clamped: Double, simple: Double, supportYield: Double, ultimate: Double, supportsYield: Bool,
+        fixity: Double?
+    ) -> [SIMD2<Double>]? {
+        if let fixity {
+            let held = 1 / (fixity / clamped + (1 - fixity) / simple)
+            return supportsYielding(
+                stiffness: held, supportYield: fixity > 0 ? supportYield / fixity : .infinity,
+                softened: simple,
+                ultimate: ultimate)
+        }
+        guard supportsYield else { return nil }
+        return supportsYielding(
+            stiffness: clamped, supportYield: supportYield, softened: simple, ultimate: ultimate)
+    }
+
     /// Biggs (1964) Table 5.5's load–mass factors for two-way panels under a uniform load,
     /// rounded over aspect ratios 1 to 2: (elastic, plastic).
     public static func loadMassFactors(_ edges: Edges) -> (elastic: Double, plastic: Double) {
@@ -82,11 +140,14 @@ public enum EnvelopePanel {
     /// way at `depth` from the compression face (the same each way and for either sign of
     /// moment when the mat is central). The elastic stiffness takes UFC's average of the gross
     /// and cracked moments of inertia (§4-14), the resistance the yield line on dynamic
-    /// strengths; elastic–perfectly plastic.
+    /// strengths; elastic–perfectly plastic, or with fixed edges and `supportsYield`, clamped until
+    /// the largest moment (at the middle of a long edge) reaches the capacity and then simply
+    /// supported up to the yield line (`supportsYielding`). Both pairs of edges are taken to yield
+    /// together, where UFC lets the long edges yield first: the softer of the two.
     public static func reinforcedConcrete(
         thickness: Double, depth: Double, steelArea: Double, material: StructureMaterial, a: Double,
         b: Double,
-        edges: Edges = .fixed
+        edges: Edges = .fixed, supportsYield: Bool = fixedSupportsYield, fixity: Double? = edgeFixity
     ) -> SDOFSystem {
         let fc = Double(material.compressiveStrength)
         let fy = Double(material.steel?.yieldStress ?? 500e6)
@@ -109,9 +170,19 @@ public enum EnvelopePanel {
         let poisson = Double(material.poissonRatio)
         let rigidity = concrete * (gross + cracked) / 2 / (1 - poisson * poisson)
         let factors = loadMassFactors(edges)
+        let clamped = stiffness(rigidity: rigidity, a: a, b: b, edges: edges)
+        if edges == .fixed,
+            let backbone = fixedBackbone(
+                clamped: clamped, simple: stiffness(rigidity: rigidity, a: a, b: b, edges: .simplySupported),
+                supportYield: pressureAtMoment(capacity, a: a, b: b, edges: .fixed), ultimate: resistance,
+                supportsYield: supportsYield, fixity: fixity)
+        {
+            return SDOFSystem(
+                massPerArea: Double(material.density) * thickness, loadMassElastic: factors.elastic,
+                loadMassPlastic: factors.plastic, backbone: backbone, span: a)
+        }
         return .elasticPlastic(
-            massPerArea: Double(material.density) * thickness,
-            stiffness: stiffness(rigidity: rigidity, a: a, b: b, edges: edges), ultimate: resistance,
+            massPerArea: Double(material.density) * thickness, stiffness: clamped, ultimate: resistance,
             loadMassElastic: factors.elastic, loadMassPlastic: factors.plastic, span: a)
     }
 
@@ -306,10 +377,14 @@ public enum EnvelopePanel {
     /// (the same either way for a central mat): the moment capacity on dynamic strengths, r_u =
     /// 8 M_N / L² simply supported or 8 (M_N + M_P) / L² fixed (UFC Table 3-1), the stiffness
     /// 384 E I / (5 L⁴) or 384 E I / L⁴ (Table 3-8) on the mean of the gross and cracked sections;
-    /// elastic–perfectly plastic. Its span is the system's, so atan(x / (L/2)) is its rotation.
+    /// elastic–perfectly plastic. Fixed with `supportsYield`, Biggs's bilinear backbone instead:
+    /// 384 E I / L⁴ up to 12 M_N / L², where the supports yield, then 384 E I / (5 L⁴) up to r_u
+    /// (UFC Tables 3-1 and 3-8; its equivalent elastic stiffness K_E is 307 E I / L⁴). Its
+    /// span is the system's, so atan(x / (L/2)) is its rotation.
     public static func reinforcedOneWay(
         thickness: Double, depth: Double, steelArea: Double, material: StructureMaterial, span: Double,
-        edges: Edges = .simplySupported
+        edges: Edges = .simplySupported, supportsYield: Bool = fixedSupportsYield,
+        fixity: Double? = edgeFixity
     ) -> SDOFSystem {
         let fc = Double(material.compressiveStrength)
         let fy = Double(material.steel?.yieldStress ?? 500e6)
@@ -326,6 +401,15 @@ public enum EnvelopePanel {
         let gross = pow(thickness, 3) / 12
         let stiffness = 384 * modulus * (gross + cracked) / 2 / ((edges == .fixed ? 1 : 5) * pow(span, 4))
         let factors = oneWayLoadMass(edges)
+        if edges == .fixed,
+            let backbone = fixedBackbone(
+                clamped: stiffness, simple: stiffness / 5, supportYield: 12 * capacity / (span * span),
+                ultimate: resistance, supportsYield: supportsYield, fixity: fixity)
+        {
+            return SDOFSystem(
+                massPerArea: Double(material.density) * thickness, loadMassElastic: factors.elastic,
+                loadMassPlastic: factors.plastic, backbone: backbone, span: span)
+        }
         return .elasticPlastic(
             massPerArea: Double(material.density) * thickness, stiffness: stiffness, ultimate: resistance,
             loadMassElastic: factors.elastic, loadMassPlastic: factors.plastic, span: span)

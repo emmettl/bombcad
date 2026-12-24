@@ -736,6 +736,112 @@ Unchanged:
 The portal-frame warehouse is sheeted, and the terraced houses and large-panel flats are detailed
 structures, not envelopes, so none of them is judged this way.
 
+### Fixed supports that yield
+
+A proposal, off by default (`BOMBCAD_FIXED_SUPPORTS_YIELD` turns it on), from a cloud review of 24
+December 2026. Nothing below was run on a Mac.
+
+With fixed edges, a reinforced concrete panel or one-way strip is elastic–perfectly plastic on the
+clamped stiffness all the way to its ultimate resistance. UFC 3-340-02 and Biggs (1964, chapter 5)
+instead let the supports yield first: clamped until the moment at the supports reaches their
+capacity, then the simply supported stiffness up to the same ultimate resistance. The clamped line
+is stiffer than their equivalent system, by 25% for a one-way strip (384 E I / L⁴ against UFC's K_E
+of 307 E I / L⁴, the reference's finding in [reference calculations](reference-calculations.md#biggs-sdof))
+and by about 1.8 times for a square two-way panel, whose long edges yield at 0.41 of the yield-line
+resistance. With the option on:
+
+- **One-way strips** (`EnvelopePanel.reinforcedOneWay`, fixed): 384 E I / L⁴ to 12 M_N / L², then
+  384 E I / (5 L⁴) to 8 (M_N + M_P) / L², which reproduces K_E = 307 E I / L⁴ within 0.1%.
+- **Two-way panels** (`EnvelopePanel.reinforcedConcrete`, fixed): the clamped plate until the
+  largest moment, at the middle of a long edge, reaches the capacity, then the simply supported
+  plate up to the yield line. Both pairs of edges are taken to yield together, where UFC lets the
+  long edges yield first and the short ones later, so this is the softer of the two.
+- The ultimate resistance, the load–mass factors and the simply supported bound are unchanged, and
+  ductility is still measured against the equivalent elastic deflection X_E, which now follows the
+  bilinear backbone.
+
+**Against the damage references** (an estimate, not a rerun). The 16 October summaries
+([`sdof-fixed.json`](../Benchmarks/EnvelopeDamage/sdof-fixed.json)) keep each concrete component's
+ultimate resistance, period, ductility and rotation, and its load's peak and impulse, but not the
+histories. `python3 Scripts/reference/fixed_supports_yield.py` rebuilds each component's system
+from those (walls taken as 4 × 6 m and roofs as 6 × 6 m, the street study's buildings), drives it with a triangular pulse of the same peak and
+impulse, and compares the two backbones. The triangle reproduces the recorded fixed rotations at a
+median 0.93 for walls and 0.69 for roofs, so the ratios below are of like with like, not of the
+recorded runs. Of the 34 walls past 0.1° of detailed rotation:
+
+| Fixed edges | Median of the detailed rotation | Quartiles |
+|---|---|---|
+| Recorded (the runs' own loads) | 0.59 | 0.45–0.63 |
+| Clamped line, triangular pulse | 0.49 | 0.40–0.57 |
+| Supports that yield, triangular pulse | 0.60 | 0.51–0.76 |
+| Simply supported, recorded | 1.19 | 0.93–1.38 |
+
+So the option moves the stiff bound towards the detailed buildings by a median factor of 1.22 on
+those walls (up to 1.38; 1.10 on the eight roofs past 0.1°), and leaves anything that stays
+below the supports' yield as it was. It closes a fifth of the gap at most. The rest is in the
+elastic range: walls that never yield at their supports (10 kg, and the side walls at 200–500 kg)
+still read about half of the detailed rotation, because the shells' junctions are not clamped. The
+reported range, fixed to simply supported, already brackets the detailed buildings on most walls;
+this raises its lower end, the unsafe side, where UFC says it should be.
+
+**Levels can fall while rotations rise.** A concrete level needs a ductility past 1 before
+rotation grades it (`EnvelopeDamageLevel.concrete`), and ductility is the peak over X_E, which the
+bilinear backbone lengthens (by about 1.8 times on a square panel) more than it lengthens the
+peak. A fixed panel whose supports have yielded but whose middle has not reached the yield line is
+then elastic in UFC's sense and reads none. That is UFC's own measure, but it moves the stiff bound's
+level the other way from its rotation. On the damage references no level changes either way (the
+script prints them). In BlastModel's tests with the option on, 1,115 of 1,116 pass; the one that
+fails is `EnvelopeDamageTests`' facing wall (6 × 4 m, about 350 kPa over 2 ms), whose fixed bound
+falls from moderate to none. Grading by the deflection at the supports' yield instead would keep
+such a wall at moderate; which measure to grade by is part of the decision.
+
+### Edges held part of the way
+
+A second proposal from the same review, also off by default (`BOMBCAD_EDGE_FIXITY`, a fixity from
+0 to 1). Nothing below was run on a Mac.
+
+Supports that yield close only a fifth of the gap above. Most of the rest is elastic: on walls that
+never yield, the detailed buildings turn about twice as far as a clamped panel. A wall's edges are
+held by the walls, floors and roof it meets, and those turn with it, so they are neither clamped nor
+free. With a fixity f, a "fixed" reinforced concrete panel or strip is elastic on the clamped and
+simply supported plates' compliances weighed by f and 1 − f (1/K = f/K_clamped + (1 − f)/K_simple),
+until the moment at its edges, taken as f times the clamped plate's, reaches their capacity; then it
+follows the simply supported plate to the same yield-line resistance. Fixity 1 is supports that
+yield, 0 the simply supported panel with the fixed panel's resistance. Weighing compliances and
+scaling the edge moment by f are approximations of a plate on rotational springs, not its solution.
+
+On the damage references' walls past 0.1° (the same triangular pulses as above; median share of
+the detailed rotation, `python3 Scripts/reference/fixed_supports_yield.py`):
+
+| Fixity | All 34 | 10 kg (3) | 50 kg (16) | 200 kg (7) | 500 kg (8) |
+|---|---|---|---|---|---|
+| 1 (supports that yield) | 0.60 | 0.51 | 0.74 | 0.50 | 0.66 |
+| 0.5 | 0.85 | 0.89 | 0.85 | 0.64 | 0.82 |
+| 0.35 | 0.90 | 0.99 | 0.92 | 0.71 | 0.84 |
+| 0.2 | 0.97 | 1.09 | 0.99 | 0.74 | 0.85 |
+| 0 | 1.07 | 1.20 | 1.09 | 0.76 | 0.87 |
+
+A fixity of about 0.35 brings the 10 and 50 kg walls within 8% of the detailed rotation. At 200
+and 500 kg no fixity does: even simply supported, the walls read 0.76–0.87, since there the
+frame acts and its junctions erode, which no single panel sees (as above). The triangle reads the
+recorded fixed rotations at 0.93, so on the runs' own loads the best fixity may be a little higher.
+
+Limitations: one building type (6 × 6 m, 0.2 m walls and roof, one storey) and the detailed model
+as the referee, not measured walls. A long wall continuous over many bays, or a wall under a heavy
+slab, is held more firmly; a fixity belongs to a construction, not to every building. The same
+cautions as above hold before it could be a default: the live response's retraining, the reruns,
+and levels that can fall as X_E lengthens.
+
+**Before it could be the default** (the user's decision):
+- the live drag's learned response was trained on this SDOF (`LiveResponse`), so it would need new
+  data (`scenebench response-data`) and retraining to agree with the full estimate again;
+- `scenebench envelope-sdof` rerun on the damage references with the option on, to replace the
+  estimate above; `blastbench envelope-slabs` and `envelope-walls` (the contest slab, Reynolds's,
+  Wu's, Wang's and Mendonça's slabs, Alsubaei's and Keys's walls) rerun for both bounds; and
+  `blastbench envelope-regrade` over the samples;
+- the protective design and charge inference, which grade concrete through the same systems,
+  rechecked against their tests on the Mac.
+
 ## Freestanding walls
 
 A wall whose foot is held (on the ground or a slab) and whose top is not is judged as a cantilever

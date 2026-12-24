@@ -47,17 +47,31 @@ extension EnvelopePanel {
         return min(pullOut, pullThrough)
     }
 
+    /// Whether a sheet's pull on its screws is measured from its permanent set (`sheetPullOff`):
+    /// the default since 24 December 2026; `BOMBCAD_SHEET_PULLOFF_FROM_PLANE` restores the earlier
+    /// rule. That rule counted only the sheet's deflection past its supports' plane, so a sheet
+    /// that yields inward and springs back towards it, pulling on its screws all the way, was
+    /// taken not to pull at all: a heavier load could keep a roof on that a lighter one blew off
+    /// (docs/profiled-sheeting.md, "Pull-off after a permanent set").
+    public static let sheetPullOffFromSet =
+        ProcessInfo.processInfo.environment["BOMBCAD_SHEET_PULLOFF_FROM_PLANE"] == nil
+
     /// The largest reaction per metre of support pulling a sheet off its screws (N/m), on a span
     /// `span`: pushed in, it bears on its supports, and only coming back out does it pull on its
     /// screws. UFC Table 3-9's dynamic reaction of a uniformly loaded span, 0.39 R + 0.11 F, R the
     /// resistance at its furthest outward deflection (at most the rebound's share of the ultimate)
-    /// and F the largest suction, per metre width.
+    /// and F the largest suction, per metre width. With `fromSet`, "outward" is from the sheet's
+    /// permanent set, where its resistance changes sign, rather than from its supports' plane.
     public static func sheetPullOff(
-        _ system: SDOFSystem, response: SDOFResponse, suction: Double, span: Double
+        _ system: SDOFSystem, response: SDOFResponse, suction: Double, span: Double,
+        fromSet: Bool = sheetPullOffFromSet
     )
         -> Double
     {
-        let outward = -min(response.reboundDeflection, 0)
+        let outward =
+            fromSet
+            ? max(response.residualDeflection - (response.lowestAfterPeak ?? response.reboundDeflection), 0)
+            : -min(response.reboundDeflection, 0)
         let resistance = min(system.stiffness * outward, system.reboundFactor * system.ultimateResistance)
         return (0.39 * resistance + 0.11 * max(suction, 0)) * span
     }

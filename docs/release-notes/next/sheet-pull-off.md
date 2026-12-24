@@ -1,0 +1,3 @@
+kind: fixed
+
+**A sheeted roof or wall that a lighter blast blows off its screws is no longer kept on by a heavier one.** The pull on the screws was counted only once the sheet sprang back past its supports, so a sheet set further in by a heavier load, pulling on its screws as it sprang back, was taken to hold: the assumed sheeted roof was blown off from 22 kPa under a 2 ms pulse but kept on from 35 kPa. The spring-back is now measured from the sheet's permanent set, and damage never falls as the load rises on any construction. The live drag's learned response still follows the earlier rule on sheeted buildings until it is retrained; the full estimate has the fix ([profiled sheeting](../../profiled-sheeting.md#pull-off-after-a-permanent-set)).
