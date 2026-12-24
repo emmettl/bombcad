@@ -193,6 +193,10 @@ public struct RenderSettings: Sendable, Hashable {
     /// The live blast wave (`LiveWave`) laid over the scene at its time, when shown; the field is
     /// handed over by `SceneRenderer.setLiveWave`.
     public var liveWave: LiveWaveDisplay?
+    /// Smooths the stair-stepped edges of the ray-traced blocks and the horizon (`smoothedScene` in
+    /// Render.metal) before the blast wave is laid over them. Smooth stretches of the colour scales
+    /// are left exactly as drawn.
+    public var smoothEdges = true
 
     public init() {}
 
@@ -797,7 +801,7 @@ public final class SceneRenderer {
             charge: SIMD4(
                 settings.chargeAt ?? scenario.charge.position, settings.chargeMarkerOutlined ? 1 : 0),
             sun: sun,
-            clip: SIMD4(Self.nearPlane, Self.farPlane, 0, 0),
+            clip: SIMD4(Self.nearPlane, Self.farPlane, settings.smoothEdges ? 1 : 0, 0),
             highlightLow: SIMD4(settings.highlight?.min ?? .zero, settings.highlight == nil ? 0 : 1),
             highlightHigh: SIMD4(settings.highlight?.max ?? .zero, 0),
             craters: Self.craterSlots(settings.craters).craters, lips: Self.craterSlots(settings.craters).lips
