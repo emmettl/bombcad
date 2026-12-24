@@ -1432,9 +1432,15 @@ fragment float4 compositeFragment(VertexOut in [[stage_in]],
             const int steps = 192;
             float stepLength = (leave - enter) / float(steps);
             // Each pixel's march starts a different share of a step in, to trade the steps' banding
-            // for fine noise: interleaved gradient noise (Jimenez, 2014), which, unlike the sine hash
-            // it replaced, keeps its spread at any pixel's coordinates in fast maths.
-            float jitter = fract(52.9829189f * fract(dot(in.position.xy, float2(0.06711056f, 0.00583715f))));
+            // for fine noise: an integer hash of the pixel (PCG's output step, O'Neill 2014), which,
+            // unlike the sine hash it replaced, keeps its spread at any pixel's coordinates in fast
+            // maths. Interleaved gradient noise, tried first, is structured: with no frames averaged
+            // it drew rings over the wave (Studio check, 24 December 2026).
+            uint2 pixel = uint2(in.position.xy);
+            uint hash = pixel.x * 747796405u + pixel.y * 2891336453u;
+            hash = ((hash >> ((hash >> 28u) + 4u)) ^ hash) * 277803737u;
+            hash = (hash >> 22u) ^ hash;
+            float jitter = float(hash >> 8u) * (1.0f / 16777216.0f);
             float3 accumulated = float3(0.0f);
             float transmittance = 1.0f;
             float3 inverseDomain = 1.0f / domain;
