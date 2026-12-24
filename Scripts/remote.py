@@ -38,6 +38,9 @@ CONFIG = os.environ.get("BOMBCAD_REMOTE_CONFIG", os.path.expanduser("~/.config/b
 DEFAULTS = {
     # The Mac checks and workers go to, an SSH host; none until configured.
     "host": None,
+    # More Macs `make check-affected` may send its build and tests to, after "host", in order of
+    # preference: the first that is free takes them (check_hosts).
+    "hosts": [],
     # Hosts `BombCAD sweep` and `BombCAD ensemble` include when free, without --worker.
     "workers": [],
     # Runners (folders under the other Mac's home) whose jobs it waits for.
@@ -74,6 +77,19 @@ def config():
     except FileNotFoundError:
         pass
     return settings
+
+
+def check_hosts(settings, environ=None):
+    """The Macs a check may go to, in order of preference: BOMBCAD_REMOTE_HOST alone when it is
+    set, otherwise "host" and then "hosts", each once."""
+    environ = os.environ if environ is None else environ
+    if environ.get("BOMBCAD_REMOTE_HOST"):
+        return [environ["BOMBCAD_REMOTE_HOST"]]
+    hosts = []
+    for host in [settings.get("host")] + list(settings.get("hosts") or []):
+        if host and host not in hosts:
+            hosts.append(host)
+    return hosts
 
 
 # MARK: - What a machine is doing (runs on either Mac)

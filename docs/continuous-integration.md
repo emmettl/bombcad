@@ -500,7 +500,13 @@ so every session and worktree shares them:
 
 The lane settings ([above](#two-lanes-on-the-mini): `lanes` 2, `laneGB` 7, `lanesGB` 14,
 `laneFreePercent` 50, `laneLoadPerCore` 2) take those defaults when left out; `"lanes": 1` goes
-back to one job at a time. Without the file nothing goes to another Mac. **When to use which:** `make check` here when the
+back to one job at a time. `"hosts"` lists more Macs, such as further Mac minis, that
+`make check-affected` may send its build and tests to after `host`: while the Studio is busy it
+asks them in that order, the first free takes them, and when none is free it prints each one's
+reason and runs here. Each needs what the mini has: an SSH key from the Studio, and Xcode's
+toolchain. `check-remote`, `check-anywhere` and the test-impact map still use `host` alone. The
+list was added in December 2026 and is tested with made-up states (`Scripts/test-check-affected.py`),
+not yet with a second Mac. Without the file nothing goes to another Mac. **When to use which:** `make check` here when the
 Studio is quiet or the change needs this Mac (the M4 Max's timings, the app's window);
 `make check-anywhere` otherwise, which is most of the time; `make check-remote` to keep this Mac
 free for a measurement.
