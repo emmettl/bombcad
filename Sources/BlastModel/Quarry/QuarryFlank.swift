@@ -942,6 +942,9 @@ extension QuarryFace {
     /// block, -1 to 1, is above this: about a third of them (`outcropMesh`,
     /// emmettl/bombcad-work#153).
     static let cragTopKept: Float = 0.3
+    /// How far a crag's top falls toward its front, as a share of the top bed's thickness, at 0.7 of
+    /// the way out (`outcropMesh`, emmettl/bombcad-work#153; its front falls by its own drops).
+    static let cragCrown: Float = 0.6
     /// How far a ledge's outcrop sinks under the ground at its ends (m; `outcropMesh`).
     static let outcropEnd: Float = 0.3
     /// The most an outcrop piece's line turns, a metre along it (radians; `outcrop`,
@@ -1623,7 +1626,19 @@ extension QuarryFace {
                 // flush and sink as one block: with the lower layers drawn back into the slope, the
                 // top layer was left standing out of it alone, a thin plate or lip (until
                 // emmettl/bombcad-work#148).
-                var f = base - batter - (look.recess + gone) * stand + out + wobble
+                // A crag's soft beds weathered back unevenly along the run (emmettl/bombcad-work#153):
+                // recessed by the same depth all along, each drew a long dark line across the crag,
+                // and from a little way off its beds read as straight courses.
+                let recess =
+                    crag
+                    ? look.recess
+                        * (0.3
+                            + smoothstep(
+                                -0.25, 0.25,
+                                QuarryNoise.fbm(
+                                    SIMD3(u / 3.5, Float(layer) * 5.3, look.phase + 91), octaves: 2)))
+                    : look.recess
+                var f = base - batter - (recess + gone) * stand + out + wobble
                 if layer > 0 { f = min(f, fronts[layer - 1] + look.overhang * stand * stand) }
                 // A crag's top bed set back from the one below rather than overhanging it, so it
                 // reads as the crag's weathered top, not a slab laid on it (emmettl/bombcad-work#153).
@@ -1700,10 +1715,20 @@ extension QuarryFace {
             for (share, worn) in [(Float(0.35), Float(0.2)), (0.7, 0.6), (1, 1)] {
                 let s = share * topFront
                 let thick = level(topLevel, at(s)) - level(layers[m - 1].bottom, at(s))
+                // A crag's top crowned and lumpy (emmettl/bombcad-work#153): it falls away toward its
+                // front by up to `cragCrown` of the top bed, and rises and falls at a metre or so
+                // along the run; a plane following the bed's dip, up to 9 m deep on the long crag,
+                // it read from along the flank as a long slab.
+                var crown: Float = 0
+                if crag, share < 1 {
+                    let lump = QuarryNoise.fbm(SIMD3(u / 1.3, share * 3, phase + 71), octaves: 2)
+                    crown = thick * (Self.cragCrown * share * share + 0.2 * lump * share)
+                }
                 profile.append(
                     SIMD2(
                         s,
-                        level(topLevel, at(s)) - min(endDrop * thick, (lamina + drops[m - 1]) * worn) - 0.03)
+                        level(topLevel, at(s)) - min(endDrop * thick, (lamina + drops[m - 1]) * worn + crown)
+                            - 0.03)
                 )
             }
             // The partings between layers are not quite planes: each wanders a little up and down

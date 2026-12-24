@@ -23,6 +23,13 @@ or seen. Nothing was looked at in the app or on a real screen.
 - Doc: `docs/hillside-blast.md`, "Stage 3s". Release-note fragment
   `docs/release-notes/next/quarry-crags-and-scree.md`.
 
+- **Second pass, the same day.** The long crag's top was one plane 8 to 9 m deep following the
+  bed's dip, the slab seen from along the flank: it is now crowned toward its front (`cragCrown`)
+  and lumpy at about a metre. A crag's soft beds now weather back by 0.3 to 1.3 of their depth along
+  the run instead of one depth all along, so their dark lines come and go. Doc: "Stage 3s, second
+  pass" in `docs/hillside-blast.md`, which also gives a code-reading diagnosis for the gravel
+  facets and the dust items for the Mac session (no values guessed).
+
 ## Not done
 
 - The outcrop slab close in that tapers toward its far end: a stricter end rule changed no
@@ -37,7 +44,7 @@ or seen. Nothing was looked at in the app or on a real screen.
 - `swift build --target BlastModel`: builds, no warnings in the changed files.
 - `swift test --filter "QuarryFlankTests|QuarryRidge|QuarryFace"` with the crag changes: 44 tests in
   4 suites passed (about 20 minutes). After adding `cragPlates`, `--filter "QuarryFlankTests|QuarryRidge"`:
-  27 tests in 3 suites passed.
+  27 tests in 3 suites passed; again after the second pass, 27 passed.
 - `python3 Scripts/check-doc-links.py`: passes. `python3 Scripts/release-notes.py check`: passes.
 - `swift format lint` on the changed Swift files: clean.
 - `QuarryRender.metal` parsed with clang as C++ for OpenCL against a stand-in Metal header (the
@@ -52,8 +59,9 @@ or seen. Nothing was looked at in the app or on a real screen.
 2. Frame cost: the crag meshes change only in vertex heights, so no change is expected; the scree
    and floor shaders add a few operations per pixel. Measure as stage 3q did (target within +1 ms).
 3. The floor's far tone moves slightly with the cobble share; measure its mean near and far.
-4. Judge whether the crags' partings and top bed from along the flank still read as courses and a
-   slab (they still do somewhat in the stand-in renders).
+4. Judge whether the crags still read as courses from a little way off (they still do somewhat in
+   the stand-in renders) and as stacked shelves from their ends.
+5. For the gravel and the dust, start from the diagnosis in "Stage 3s, second pass".
 
 ## Discrepancies found
 
