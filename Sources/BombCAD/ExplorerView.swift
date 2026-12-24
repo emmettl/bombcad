@@ -149,6 +149,9 @@
         @Bindable var explorer: ExplorerModel
         var showWorkbench: () -> Void
         @State private var whyShown = false
+        /// Whether the spread's outcomes are shown in turn, one a second.
+        @State private var flickers = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         private var model: SimulationModel { explorer.model }
 
@@ -177,6 +180,14 @@
                 }
             }
             .formStyle(.grouped)
+            .task(id: flickers && explorer.showsSpread && !reduceMotion) {
+                guard flickers, explorer.showsSpread, !reduceMotion else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(1))
+                    guard !Task.isCancelled else { return }
+                    explorer.spreadIndex = (explorer.spreadIndex + 1) % SimulationModel.spreadOutcomes
+                }
+            }
         }
 
         private func sceneSection(_ scene: ExplorerScene) -> some View {
@@ -261,6 +272,9 @@
                 if let finding = explorer.finding {
                     Text(finding).font(.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                 }
+                if explorer.spreadMeasure != nil {
+                    spreadControls
+                }
                 if explorer.layer == .people {
                     Toggle(ExplorerWords.thrownGlassToggle, isOn: $explorer.countsThrownGlass)
                     Text(ExplorerWords.thrownGlassNote).font(.caption).foregroundStyle(.secondary)
@@ -290,6 +304,42 @@
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+            }
+        }
+
+        /// Other ways it could go (emmettl/bombcad-work#120): five of the full estimate's draws, from
+        /// milder to worse, one at a time or in turn.
+        @ViewBuilder private var spreadControls: some View {
+            let count = SimulationModel.spreadOutcomes
+            Toggle("Show other ways it could go", isOn: $explorer.showsSpread)
+                .disabled(model.outcomeSpread == nil)
+                .help("Five of the full estimate's draws, from milder to worse, in place of the chances")
+            if explorer.showsSpread {
+                Picker("Which way", selection: $explorer.spreadIndex) {
+                    ForEach(0..<count, id: \.self) { n in
+                        Text(
+                            n == 0
+                                ? "Mildest"
+                                : n == count - 1 ? "Worst" : n == count / 2 ? "Middle" : "\(n + 1)"
+                        )
+                        .tag(n)
+                    }
+                }
+                .pickerStyle(.segmented)
+                if !reduceMotion {
+                    Toggle("Show them in turn", isOn: $flickers)
+                }
+                if let caption = explorer.spreadCaption {
+                    Text(caption).font(.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                } else if explorer.isRefining {
+                    Text("The other ways it could go follow the full estimate.").font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(Array(explorer.spreadLines.enumerated()), id: \.offset) { _, line in
+                    Text(line).font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
+                Text(OutcomeSpread.standing).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
 

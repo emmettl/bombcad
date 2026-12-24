@@ -32,6 +32,7 @@ extension SimulationModel {
         farFieldStatus = ""
         envelopeGlassChances = []
         envelopeStructureChances = []
+        outcomeSpread = nil
         peopleEstimate = nil
         dropFire()
         envelopeDebris = nil
@@ -85,6 +86,7 @@ extension SimulationModel {
         farFieldStatus = ""
         envelopeGlassChances = []
         envelopeStructureChances = []
+        outcomeSpread = nil
         peopleEstimate = nil
         dropFire()
         envelopeDebris = nil
