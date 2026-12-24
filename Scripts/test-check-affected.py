@@ -673,6 +673,55 @@ class WhereTests(unittest.TestCase):
         self.assertEqual(self.decide(None, mini())[0], "here")
         self.assertIn("no other Mac", self.decide(check.parse_queue(STATUS), mini(), host=None)[1])
 
+    def among(self, queue, states, **arguments):
+        asked = []
+
+        def ask(host):
+            asked.append(host)
+            return states[host]
+        arguments.setdefault("mem", self.settings["laneGB"])
+        return (*check.decide_among(queue, list(states), ask, self.settings, **arguments), asked)
+
+    def test_several_macs_the_first_free_takes_the_check(self):
+        queue = check.parse_queue(STATUS)
+        taken = mini(lock={"what": "BombCAD worker"})
+        where, why, host, asked = self.among(queue, {"mini-a": taken, "mini-b": mini(), "mini-c": mini()})
+        self.assertEqual((where, host), ("there", "mini-b"), why)
+        self.assertEqual(asked, ["mini-a", "mini-b"])
+        self.assertIn("mini-b is free", why)
+        self.assertIn("mini-a is not free", why)
+        # In order of preference when several are free.
+        self.assertEqual(self.among(queue, {"mini-a": mini(), "mini-b": mini()})[2], "mini-a")
+
+    def test_several_macs_none_free_stays_here_saying_why_for_each(self):
+        queue = check.parse_queue(STATUS)
+        where, why, host, asked = self.among(
+            queue, {"mini-a": mini(quiet=True), "mini-b": None})
+        self.assertEqual((where, host), ("here", None))
+        self.assertEqual(asked, ["mini-a", "mini-b"])
+        self.assertIn("this Mac is busy", why)
+        self.assertIn("mini-a is not free", why)
+        self.assertIn("mini-b is not free: it did not answer", why)
+
+    def test_several_macs_a_short_line_asks_none(self):
+        queue = {"held": [4, 2], "waiting": [1, 1], "budget": 26}
+        where, why, host, asked = self.among(queue, {"mini-a": mini(), "mini-b": mini()})
+        self.assertEqual((where, host, asked), ("here", None, []))
+        self.assertIn("short", why)
+
+    def test_several_macs_forced_remote_prefers_a_free_one(self):
+        short = {"held": [], "waiting": [], "budget": 26}
+        taken = mini(lock={"what": "BombCAD worker"})
+        self.assertEqual(self.among(short, {"mini-a": taken, "mini-b": mini()}, forced="remote")[2], "mini-b")
+        where, why, host, _ = self.among(short, {"mini-a": taken, "mini-b": taken}, forced="remote")
+        self.assertEqual((where, host), ("there", "mini-a"))
+        self.assertIn("waiting for it", why)
+
+    def test_several_macs_none_set(self):
+        where, why, host, asked = self.among(check.parse_queue(STATUS), {})
+        self.assertEqual((where, host, asked), ("here", None, []))
+        self.assertIn("no other Mac", why)
+
     def test_the_steps_are_the_same_here_and_there(self):
         self.assertEqual(check.steps(["AirTests", "GlassTests"]),
                          [["make", "build-strict"], ["make", "ifc-converter"],

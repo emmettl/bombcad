@@ -23,6 +23,13 @@ def machine(load=1.0, cores=10, gpu=0.0, lock=None, runners=(), quiet=False):
 class PolicyTests(unittest.TestCase):
     settings = dict(remote.DEFAULTS, remoteRatio=1.6)
 
+    def test_check_hosts_in_order_once_each(self):
+        settings = dict(remote.DEFAULTS, host="mini-a", hosts=["mini-b", "mini-a", "mini-c"])
+        self.assertEqual(remote.check_hosts(settings, {}), ["mini-a", "mini-b", "mini-c"])
+        self.assertEqual(remote.check_hosts(dict(remote.DEFAULTS, hosts=["mini-b"]), {}), ["mini-b"])
+        self.assertEqual(remote.check_hosts(remote.DEFAULTS, {}), [])
+        self.assertEqual(remote.check_hosts(settings, {"BOMBCAD_REMOTE_HOST": "studio"}), ["studio"])
+
     def test_quiet_window(self):
         at = lambda h, m: datetime.datetime(2026, 10, 11, h, m, tzinfo=datetime.timezone.utc)
         self.assertTrue(remote.in_quiet_window(["01:30-04:30"], at(2, 0)))

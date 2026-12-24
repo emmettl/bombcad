@@ -42,9 +42,9 @@ origin/main (to time a past commit as the branch it was).
 
 Lint and ci-test run here. The build and tests (the strict build, the IFC converter, the swift
 test run; or the full check) run under gpu-slot here, unless this Mac's line is long (--min-waiting
-jobs waiting, 3 by default, or more memory declared than its budget) and the other Mac in
-~/.config/bombcad/remote.json is free (Scripts/remote.py, in a second lane there if one is safe):
-then there, the same steps from a copy of this worktree, their output streamed back and their exit
+jobs waiting, 3 by default, or more memory declared than its budget) and another Mac in
+~/.config/bombcad/remote.json is free (its "host", then its "hosts" in order, the first free taking
+them; Scripts/remote.py, in a second lane there if one is safe): then there, the same steps from a copy of this worktree, their output streamed back and their exit
 status returned. `--local` and `--remote` choose. The digests always run here (the cache and the
 merge base's history are here), beside the steps when those went to the other Mac. Run under
 gpu-slot itself, it holds a slot, so it stays here (the full check goes to `make check-anywhere`,
@@ -637,6 +637,35 @@ def decide(queue, ask_remote, settings, forced=None, in_slot=False, min_waiting=
     return "there", f"this Mac is busy ({describe_queue(queue)}) and {host} is free"
 
 
+def decide_among(queue, hosts, ask_remote, settings, forced=None, in_slot=False, min_waiting=MIN_WAITING,
+                 mem=None):
+    """`decide` over several Macs, in order of preference: (where, why, host). Each is asked only
+    while those before it have refused, and only when this Mac is busy (or with --remote), so a
+    short line here asks none. With --remote and none free, the first takes it, waiting as before.
+    `ask_remote(host)` is that Mac's state."""
+    if not hosts:
+        return (*decide(queue, lambda: None, settings, forced, in_slot, min_waiting, mem, None), None)
+    if forced == "remote":
+        for host in hosts:
+            if not remote.refusal(ask_remote(host), settings, mem):
+                return "there", f"--remote, and {host} is free", host
+        return "there", f"--remote; none is free, so {hosts[0]}, waiting for it", hosts[0]
+    refusals = []
+    for host in hosts:
+        asked = []
+
+        def ask(host=host):
+            asked.append(True)
+            return ask_remote(host)
+        where, why = decide(queue, ask, settings, forced, in_slot, min_waiting, mem, host)
+        if where == "there" or not asked:
+            if refusals and where == "there":
+                why += f" ({'; '.join(refusals)})"
+            return where, why, host if where == "there" else None
+        refusals.append(why.split(", but ", 1)[-1])
+    return "here", f"{why.split(', but ', 1)[0]}, but {'; '.join(refusals)}", None
+
+
 # MARK: - The digests (tier core)
 
 
@@ -1004,7 +1033,7 @@ def main():
     where_group = parser.add_mutually_exclusive_group()
     where_group.add_argument("--local", action="store_true", help="run the build and tests here, under gpu-slot")
     where_group.add_argument("--remote", action="store_true",
-                             help="run the build and tests on the other Mac (remote.json), waiting for it if taken")
+                             help="run the build and tests on another Mac (remote.json), the first free, waiting for the first if none is")
     parser.add_argument("--no-linux", action="store_true",
                         help="run BlastModel's suites with the rest, not on the Linux lane")
     parser.add_argument("--min-waiting", type=int, default=MIN_WAITING,
@@ -1023,7 +1052,8 @@ def main():
     if level == "affected" and suites:
         print("  suites: " + ", ".join(suites))
     settings = remote.config()
-    host = os.environ.get("BOMBCAD_REMOTE_HOST") or settings["host"]
+    hosts = remote.check_hosts(settings)
+    host = hosts[0] if hosts else None
     in_slot = bool(os.environ.get("GPU_SLOT_TICKET"))
     forced = "local" if arguments.local else "remote" if arguments.remote else None
     if level == "documents":
@@ -1033,8 +1063,9 @@ def main():
     else:
         # A full check takes the other Mac whole; the build and tests declare a lane's memory.
         mem = None if level == "full" else settings["laneGB"]
-        where, why = decide(read_queue(), lambda: remote.remote_status(host, settings), settings, forced, in_slot,
-                            arguments.min_waiting, mem, host)
+        where, why, chosen = decide_among(read_queue(), hosts, lambda host: remote.remote_status(host, settings),
+                                          settings, forced, in_slot, arguments.min_waiting, mem)
+        host = chosen or host
     if level == "documents":
         print("  runs here: lint and ci-test only", flush=True)
     else:

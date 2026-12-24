@@ -39,6 +39,10 @@ per-case gates, resource locks and resume/publication state.
   a large GPU elsewhere. A headless prototype, `BombCAD watch`, showed every frame of the ground's
   paint over the house Wi-Fi with 20 to 30 ms of lag, at about 1% of the run's time. See
   [Slower links](#slower-links-wi-fi-and-the-like).
+- **M5 Pro minis (December 2026)** would roughly double, with two, or nearly treble, with four,
+  the capacity for independent runs and checks; split over RDMA, one run would gain at most about
+  1.5 to 1.8 times, but could hold grids the Studio cannot. See
+  [M5 Pro Mac minis](#m5-pro-mac-minis-december-2026).
 - **Before that, other routes win:** a bigger single GPU, faster single-GPU algorithms, and
   farming out independent runs (sweeps, grid studies, uncertainty), which scales perfectly at any
   size. [`BombCAD run`](run-comparison.md#headless-runs) is the building block for the last.
@@ -59,6 +63,88 @@ SPThunderboltDataType` on both). Thunderbolt Bridge networking over it is ordina
 2 to 3 GB/s in practice, with a round trip of the order of 100 µs. macOS 26.2 added RDMA over
 Thunderbolt 5, which reports latencies under 10 µs and 80 Gb/s, but it needs Thunderbolt 5 at
 both ends, so not with this mini (an M4 Pro mini has it).
+
+## M5 Pro Mac minis, December 2026
+
+Written in December 2026, when two M5 Pro Mac minis with 24 GB were on their way, perhaps four
+later. Nothing here was measured on them: the speeds are scaled from the M4 Max's measurements by
+the published figures, and are estimates until the minis run `blastbench`.
+
+**The machines.** The M5 Pro has a 16-core GPU (20 cores as an option), 307 GB/s of memory
+bandwidth, 24 GB as standard and three Thunderbolt 5 ports, so RDMA works between it and the
+Studio, unlike the CI mini's Thunderbolt 4. The air solver goes with memory bandwidth, so an M5 Pro
+should take about 1.8 times as long as the M4 Max over a case (546 ÷ 307), against 4.4 to 4.9 for
+the CI mini; the structure goes more with GPU cores, 1.6 to 2.0 times by core count alone, before
+any gain per core from the newer chip.
+
+**RDMA over Thunderbolt 5.** Each pair of Macs needs its own cable: there is no switch for it, and
+the Thunderbolt Bridge has to be off for MLX's RDMA backend (JACCL) to use the ports. With three
+ports a mini can reach three others, so four minis make a full mesh with every port used, and the
+Studio can join three of them but not four. Users of MLX report 3.5 to 7.4 GB/s between two Macs in
+practice, larger messages faster, against about 10 GB/s for 80 Gb/s; the latency reported is under
+10 µs (Geerling, below), against about 100 µs over Thunderbolt IP. A split air grid needs a link only to its
+neighbours, so a chain of slabs (Studio, mini, mini, mini, mini) fits the ports; a sum over every
+machine, such as the time step's, can go round the chain.
+
+**Independent runs: the clear win, built.** Sweeps, ensembles, training data and checks need no
+fast link ([Better first](#better-first)), and are where extra Macs pay in proportion. Counting
+the air's speed in M4 Max equivalents, estimated:
+
+| Macs | Studio-equivalents | Against today |
+|---|---|---|
+| Today: the Studio and the CI mini | 1 + 0.22 = 1.22 | 1× |
+| With two M5 Pro minis | 1.22 + 1.12 = 2.34 | 1.9× |
+| With four | 1.22 + 2.25 = 3.47 | 2.8× |
+
+So the third and fourth minis add about half again over two. In practice they add more than the
+table says: the Studio is shared by several sessions' builds and runs (load averages of 10 to 200
+in the measurements above), and a mini given only BombCAD's sweeps and checks is not.
+
+**What 24 GB holds.** At the 6.0 GB measured for 67 million cells (about 90 bytes a cell with the
+process's own memory), a mini could hold some 180 million uniform cells if Metal lets the GPU have
+about 16 GB of it, which is an estimate to check with `recommendedMaxWorkingSetSize` on the
+machine. Refined runs take several times as much a cell (5.6 GB for 8.4 million). Whole-district
+Beirut on 4 m cells (21.1 GB) would not fit one mini, and as the sweeps are built, a worker that
+fails a case for memory takes no more cases in that sweep: worth guarding before the minis take
+large cases (below).
+
+**One run split over the minis.** Four minis in slabs, over RDMA, on the 0.125 m street (67
+million cells, 14 ms a step on the M4 Max, about 10 MB across each cut each step), estimated:
+about 6 ms of compute each, plus 1.4 to 2.9 ms of swapping at 3.5 to 7 GB/s if none of it overlaps
+the compute, about 8 to 9 ms a step: 1.5 to 1.8 times the Studio, and 1.2 to 1.4 times over
+Thunderbolt IP. On the 0.25 m grid, about 1.2 to 1.5 times. Early in a run, when
+[still air is skipped](air-blast-model.md#skipping-still-air), the slab holding the charge does
+nearly all the work, so these are upper bounds. The real gain is size: four minis pool 96 GB,
+roughly 700 million cells, so a whole district on cells of about 2.3 m instead of 4 m, which the
+Studio's 36 GB cannot hold, in some tens of minutes for 8 s (an estimate from the 4 m run's
+221 s, with five to six times the cells and 1.8 times the steps). It is also the costliest
+change of all: every point in [What makes this solver harder](#what-makes-this-solver-harder-than-a-textbook-case)
+stands, and Swift would reach RDMA through the same verbs interface as MLX's JACCL, whose use
+outside MLX is not yet tried here.
+
+**Learned models.** RDMA over Thunderbolt 5 was made for MLX's distributed training, and
+[a learned field model](learned-models.md) (emmettl/bombcad-work#33) trains with MLX. Training one
+model on several minis by splitting each batch among them needs only the gradients summed each
+step: for a model of tens of millions of parameters, about 100 MB, some tens of milliseconds over
+RDMA (an estimate), small beside a step's compute for such a model. That would free the Studio
+and the PCs (emmettl/bombcad-work#47) for simulation, with the minis making the training data
+between times as sweep workers.
+
+**In order.**
+
+1. *With no new code:* name the minis in `~/.config/bombcad/remote.json`, as `workers` for sweeps
+   and ensembles, and in `hosts`, new in December 2026, for checks: `make check-affected` sends
+   its build and tests to the first that is free when the Studio's line is long
+   ([Continuous integration](continuous-integration.md#where-the-build-and-tests-run)). Start sweeps
+   with `--ratio 1.8` until measured.
+2. *Small, on the Mac:* a starting ratio for each worker, not one for all (the CI mini and the
+   M5 Pros differ by about 2.5 times), and a memory guard in `SweepSchedule`, so that a case too
+   large for a worker waits for a larger Mac instead of failing there and losing the worker.
+3. *Spread the nightly:* its full check, test-impact map and benchmarks run one after another on
+   the CI mini; on separate minis they could run side by side.
+4. *Training on the minis* with MLX over RDMA, for emmettl/bombcad-work#33.
+5. *A split air grid*, only once a study needs a grid larger than the Studio holds; a big bet of
+   its own, to be proposed in the tracker with its stop rule.
 
 ## How it would work
 
@@ -1053,5 +1139,11 @@ port, with no deadlines.
   120 GB/s and Thunderbolt 4; M4 Pro 273 GB/s and Thunderbolt 5.
 - J. Geerling, [1.5 TB of VRAM on Mac Studio: RDMA over Thunderbolt 5](https://jeffgeerling.com/blog/2025/15-tb-vram-on-mac-studio-rdma-over-thunderbolt-5)
   (2025): RDMA in macOS 26.2, its Thunderbolt 5 requirement, and measured latency.
+- Apple, [Apple unveils a more powerful Mac mini featuring the all-new M6 and M5 Pro](https://www.apple.com/newsroom/2026/08/apple-unveils-a-more-powerful-mac-mini-featuring-the-all-new-m6-and-m5-pro/)
+  (August 2026), and EveryMac's [M5 Pro Mac mini specifications](https://everymac.com/systems/apple/mac_mini/specs/mac-mini-m5-pro-15-core-cpu-16-core-gpu-2026-specs.html):
+  307 GB/s, 24 GB standard, three Thunderbolt 5 ports.
+- MLX, [RDMA file transfer over Thunderbolt 5 with JACCL](https://github.com/ml-explore/mlx/issues/3207)
+  (2026): 3.5 to 7.4 GB/s measured between Macs, the Thunderbolt Bridge, and a cable between
+  every pair.
 - [Performance](performance.md): the single-GPU speeds, memory per cell and structural costs used
   above.
