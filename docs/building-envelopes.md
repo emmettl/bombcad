@@ -784,6 +784,17 @@ still read about half of the detailed rotation, because the shells' junctions ar
 reported range, fixed to simply supported, already brackets the detailed buildings on most walls;
 this raises its lower end, the unsafe side, where UFC says it should be.
 
+**Levels can fall while rotations rise.** A concrete level needs a ductility past 1 before
+rotation grades it (`EnvelopeDamageLevel.concrete`), and ductility is the peak over X_E, which the
+bilinear backbone lengthens (by about 1.8 times on a square panel) more than it lengthens the
+peak. A fixed panel whose supports have yielded but whose middle has not reached the yield line is
+then elastic in UFC's sense and reads none. That is UFC's own measure, but it moves the stiff bound's
+level the other way from its rotation. On the damage references no level changes either way (the
+script prints them). In BlastModel's tests with the option on, 1,115 of 1,116 pass; the one that
+fails is `EnvelopeDamageTests`' facing wall (6 × 4 m, about 350 kPa over 2 ms), whose fixed bound
+falls from moderate to none. Grading by the deflection at the supports' yield instead would keep
+such a wall at moderate; which measure to grade by is part of the decision.
+
 **Before it could be the default** (the user's decision):
 - the live drag's learned response was trained on this SDOF (`LiveResponse`), so it would need new
   data (`scenebench response-data`) and retraining to agree with the full estimate again;

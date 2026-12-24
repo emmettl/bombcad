@@ -142,6 +142,19 @@ def triangle(peak, impulse, step):
     return out
 
 
+LEVELS = ["none", "moderate", "heavy", "hazardous", "failed"]
+
+
+def level(ductility, rotation):
+    """`EnvelopeDamageLevel.concrete`: ASCE/SEI 59-11's single-reinforced limits."""
+    if ductility <= 1:
+        return "none"
+    for limit, name in ((2, "moderate"), (5, "heavy"), (10, "hazardous")):
+        if rotation <= limit:
+            return name
+    return "failed"
+
+
 def evaluate(components, simple, step=1e-4):
     rows = []
     for c in components:
@@ -157,13 +170,17 @@ def evaluate(components, simple, step=1e-4):
         share, softened = supports_yielding(a, b)
         pulse = triangle(c["envelopePeakNetKPa"] * 1e3, c["envelopeImpulsePaS"], step)
 
-        def rotation(points):
-            return math.degrees(math.atan(peak_deflection(points, mass, a, pulse, step) / (a / 2)))
+        def judged(points):
+            x = peak_deflection(points, mass, a, pulse, step)
+            rotation = math.degrees(math.atan(x / (a / 2)))
+            return rotation, level(x / equivalent_elastic_deflection(points), rotation)
 
+        clamped, clamped_level = judged(backbone(k, ultimate))
+        yielding, yielding_level = judged(backbone(k, ultimate, share, softened))
         rows.append({
             "run": c["run"], "id": c["id"], "kind": c["kind"], "detailed": c["detailedRotationDeg"],
-            "recorded": c["sdofRotationDeg"], "clamped": rotation(backbone(k, ultimate)),
-            "yielding": rotation(backbone(k, ultimate, share, softened)),
+            "recorded": c["sdofRotationDeg"], "clamped": clamped, "yielding": yielding,
+            "clampedLevel": clamped_level, "yieldingLevel": yielding_level,
             "simple": simple[(c["run"], c["id"])]["sdofRotationDeg"],
         })
     return rows
@@ -190,6 +207,11 @@ def main(argv):
         moved = [r["yielding"] / r["clamped"] for r in past]
         print(f"  supports that yield over the clamped line: median {statistics.median(moved):.2f}, "
               f"largest {max(moved):.2f}")
+        up = sum(LEVELS.index(r["yieldingLevel"]) > LEVELS.index(r["clampedLevel"]) for r in mine)
+        down = [r for r in mine if LEVELS.index(r["yieldingLevel"]) < LEVELS.index(r["clampedLevel"])]
+        print(f"  levels (ductility against X_E, then rotation): {up} rise, {len(down)} fall"
+              + "".join(f"\n    {r['run']} {r['id']}: {r['clampedLevel']} -> {r['yieldingLevel']} "
+                        f"({r['clamped']:.2f} -> {r['yielding']:.2f} deg)" for r in down))
 
 
 if __name__ == "__main__":

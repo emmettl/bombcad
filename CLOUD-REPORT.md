@@ -32,7 +32,10 @@ training data and retraining.
 
 - New suite "Fixed supports that yield": 4 of 4 pass on Linux.
 - BlastModel's whole suite, option off: 1,116 tests in 227 suites pass (27 min on this box).
-- BlastModel's whole suite, option on: see the result at the end of this report.
+- BlastModel's whole suite, option on: 1,115 of 1,116 pass. The one failure is
+  `EnvelopeDamageTests` "A building's walls give a range of levels…": the facing wall's fixed
+  bound falls from moderate to none (see below). Expected with the option on; the test pins
+  today's default.
 - `python3 Scripts/reference/test-fixed-supports-yield.py`: 5 of 5 pass.
 - `python3 Scripts/check-doc-links.py`: passes.
 - `swift format lint --strict` on the two Swift files: clean.
@@ -63,6 +66,14 @@ remaining gap is elastic. Walls that never reach their supports' yield (all at 1
 clamped. The reported range (fixed to simply supported) brackets the detailed buildings on most
 walls; its fixed end is the unsafe side.
 
+**Discrepancy found: levels can fall while rotations rise.** A concrete level needs ductility past
+1, and ductility is the peak over X_E. The bilinear backbone lengthens X_E (about 1.8 times on a
+square panel) more than the peak, so a panel whose supports have yielded but whose middle has not
+reads none, as UFC's own measure says. On the damage references no level changes either way; in
+the unit test above the facing wall's fixed bound drops from moderate to none. Grading by the
+deflection at the supports' yield would keep it at moderate. Which measure to grade by is part of
+the decision on the default.
+
 ## Other leads checked (read only)
 
 - **Run cost and the refinement ceiling** (October review-2 item 8). `RunCost.swift` no longer
@@ -89,6 +100,8 @@ walls; its fixed end is the unsafe side.
    - rerun `blastbench envelope-slabs`, `envelope-walls` and `envelope-regrade`;
    - regenerate `scenebench response-data` and retrain the live response
      (`Scripts/ml/train_response.py`), so the live drag agrees with the full estimate;
+   - decide whether levels grade ductility against X_E (UFC) or against the supports' yield, and
+     update `EnvelopeDamageTests`' facing-wall expectation to match;
    - land with `make ship ARGS=--full`, the reason in the commit.
 
 The branch is ready for review.
