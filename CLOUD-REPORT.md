@@ -1,4 +1,4 @@
-# Cloud report: the main 3D view's graphics (24 December 2026)
+# Cloud report: the main 3D view's graphics (24 December 2026, two rounds)
 
 Branch `cloud/graphics-review`, from main at 540ce86. Scope: the workbench and explorer view drawn
 by `SceneRenderer` and `Render.metal`. The Quarry Face and Ridge Cut renderer (`Sources/BlastRender/Quarry/`)
@@ -41,6 +41,34 @@ All in `Sources/BlastRender/Shaders/Render.metal`, plus one setting in `SceneRen
    hash, which loses its spread at large arguments in fast maths; it now uses interleaved gradient
    noise (Jimenez, 2014).
 
+### Round 2 (24 December 2026, later the same day), each in its own commit
+
+8. **Shadows for the deforming structure** (commit "the deforming structure casts and receives
+   shadows"). A depth-only pass draws the structure's solids, shells and beams, the freestanding
+   objects and the blocks from the sun into a 2048 × 2048 map fitted to the domain, on frames that
+   have a structure or an object. The ground, the blocks, the terrain, the structure and the objects
+   read it with four filtered taps (`sunlit`), offset a texel and a half along the normal against
+   self-shadowing, with a slope-scaled depth bias of 2 in the pass. The blocks keep their exact
+   ray-traced shadows; the map adds the structure's. The vertex shaders now share one projection
+   (`projectMesh`), orthographic for the sun's view, flagged by `MeshUniforms.sun.w` = 1 (unused
+   before), so no layout changed. Glass casts no shadow. `RenderSettings.structureShadows` (default
+   on) turns it off. Texel size: about 3 cm on a 60 m domain, 1 m on a 2 km district.
+   **To drop it on the Mac, revert this commit and the paint commit (10), which uses it.**
+9. **Glass reflects the scene's sky** (`skyColour`) instead of a paler sky of its own. Independent
+   of 8.
+10. **Paint shaded as its surface.** The thermal radiation's and the charge inference's paint had
+    no shadows and no contact shade, so painted faces looked flatter than the field-tinted ones
+    beside them. `paintFragment` now takes the blocks' shadows by a ray, the structure's from the
+    map and the ground's contact shade.
+11. **Comments.** `MaterialAppearance.colour` and `MeshOut.appearance` said linear RGB; the values
+    are display values (below).
+
+Not done, on purpose: **empty-space skipping in the wave's march.** It needs a coarse maximum of
+the field rebuilt each frame (a compute pass) and variable steps, which change the march's
+dithering; the composite is only part of the 1 to 5 ms frame, and with no way to time it here
+the gain is a guess. Worth doing only if a Mac profile shows the composite costly on large
+districts.
+
 A release-note fragment is in `docs/release-notes/next/viewport-look.md`.
 
 Unchanged on purpose: every colour table the tests compare (damage, chance, warm ramp, doubt,
@@ -63,7 +91,8 @@ looks, marker), the heat and glow scales, the legends, and every struct layout.
   `release-notes.py check`: 30 fragments well formed.
 - Swift on Linux (6.4 is installed here): `swift test --filter "RenderLayout|Explorer|EnvelopeDamage"`,
   the BlastModelTests that read `Render.metal`'s structs and colour tables, passed: 23 tests in 3
-  suites. BlastRender itself (Metal) cannot build here.
+  suites, after each round. BlastRender itself (Metal) cannot build here. The shader's clang parse
+  shows no new errors after round 2 either (the shim gained `sample_compare`).
 
 ## For the Mac
 
@@ -76,26 +105,30 @@ looks, marker), the heat and glow scales, the legends, and every struct layout.
    as before?
 3. Time a frame (`docs/performance.md#display` gives 1 to 5 ms at 1400 × 875). The contact shade
    loops over the blocks for each ground pixel when there are 256 or fewer, as the shadow test
-   already does; FXAA is nine texture reads a pixel. Neither has been measured.
+   already does; FXAA is nine texture reads a pixel; the shadow pass draws the structure a second
+   time, and every block, on frames with a structure. None has been measured.
+4. Shadows: run a structure (the three-storey building, a collapse) and look for acne (speckled
+   self-shadow on sunlit faces) or peter-panning (shadows detached from the feet). The knobs are the
+   offsets in `sunlit` (1.5 texels) and the pass's `setDepthBias(0, slopeScale: 2, clamp: 0.01)`.
+   Check a district run too: the map then covers the whole district, so a structure's shadow is
+   coarse but should still be there, and blocks must not shade themselves.
+5. The Swift in `SceneRenderer.swift` was parsed (`swiftc -parse`) but not type-checked: it needs
+   Metal. Likeliest slips, if any, are there.
 
 ## Review: what else would improve the view, not done
 
-- **The structure casts no shadow, and receives none.** The deformable mesh, shells and beams are
-  rasterised over the ray-traced scene without a shadow test either way, so a collapsing building
-  has no shadow on the ground. A shadow map from the sun (or a shadow ray against the mesh's boxes)
-  is the largest gain left; days of work, and it needs a Mac to tune.
-- **Colours are written as display values into a plain `bgra8Unorm` target**, while
-  `MaterialAppearance.colour` is documented as linear RGB. The values were evidently chosen by eye
-  as display values, so the comment is what is wrong; an sRGB target would lighten everything and
-  break the match with the legends. Worth correcting the comment, not the pipeline.
-- **The glass reflects its own sky**, not `skyColour`; a small mismatch, worth unifying once the
-  new sky is seen.
-- **The wave's march takes 192 steps whatever the path's length**, and skips no empty air. Empty-
-  space skipping by the field's coarse maximum would cut the composite's cost for small waves.
-- **The thermal paint has no shadows or contact shade**, so painted surfaces look flatter than the
-  field-tinted ones beside them.
+Round 2 took the structure's shadows, the glass's sky, the paint's shade and the colour comment.
+Left:
+
+- **The wave's march takes 192 steps whatever the path's length**, and skips no empty air (see
+  above for why it was not done).
+- **Fragments, debris dots and rubble lumps cast no shadow.** Dots are screen-sized and would need
+  their own pass; small gain.
+- **The structure has no contact shade where it meets the ground**, only its new shadow.
 
 ## Discrepancies found
 
-- The `MaterialAppearance.colour` comment calls the colours linear RGB, but the renderer writes them
-  as display values (above).
+- The `MaterialAppearance.colour` comment called the colours linear RGB, but the renderer writes
+  them as display values; the comment is corrected. `MaterialAppearanceTests`' colour-blindness
+  check (Machado et al., 2009) still treats them as linear RGB; strictly it should decode sRGB
+  first. Left alone: the test's pairs are far apart, and changing it is a test decision.
