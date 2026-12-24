@@ -16,7 +16,7 @@ struct RenderUniforms {
     float4 counts;     // x = boxes, y = gauges, z = charge marker radius (0 hides it), w = volume scale max
     float4 charge;     // xyz = position, w = 1 for the explorer's outlined marker
     float4 sun;        // xyz = direction towards the light
-    float4 clip;       // x = near plane, y = far plane
+    float4 clip;       // x = near plane, y = far plane, z = 1 to smooth the scene's edges
     float4 highlightLow;   // xyz = low corner of the box to outline, w = 1 to draw it
     float4 highlightHigh;  // xyz = its high corner
     float4 craters[4];     // xy = centre, z = apparent radius, w = depth
@@ -130,6 +130,45 @@ static inline float3 heat(float t) {
 // Maps a value onto [0, 1] logarithmically: `scaleMax` -> 1, `decades` below it -> 0.
 static inline float logScale(float value, float scaleMax, float decades) {
     return clamp(1.0f + log10(max(value, 1e-12f) / scaleMax) / decades, 0.0f, 1.0f);
+}
+
+// The sky at the horizon, where the far ground's haze meets it (`skyColour`, `hazed`).
+constant float3 horizonSky = float3(0.62f, 0.70f, 0.80f);
+
+// The sky along `direction`: pale at the horizon, deeper blue overhead, as before 24 December
+// 2026, with a soft glow about the sun and its disc, so a view that takes in the sky has a light in
+// it that the scene's shading agrees with.
+static inline float3 skyColour(float3 direction, float3 sun) {
+    float3 colour = mix(horizonSky, float3(0.22f, 0.36f, 0.62f), clamp(direction.z * 1.6f, 0.0f, 1.0f));
+    float towards = max(dot(direction, sun), 0.0f);
+    colour += float3(1.00f, 0.90f, 0.72f) * (0.22f * pow(towards, 12.0f) + smoothstep(0.9993f, 0.9997f, towards));
+    return colour;
+}
+
+// The far ground faded into the horizon's sky with distance `t` in metres, so that the ground
+// plane outside the domain meets the sky without a hard line and its grid's lines do not crowd
+// into a bright band there. Half gone at about 2 km.
+static inline float3 hazed(float3 colour, float t) {
+    return mix(colour, horizonSky, 1.0f - exp(-t / 3000.0f));
+}
+
+// How much of a 10 m grid line's contrast to keep where a cell spans `cellsPerPixel` of a pixel:
+// all of it where the cells are tens of pixels across, none where they are under three, past which
+// the lines alias into a moiré and, averaged, lighten the whole ground.
+static inline float gridFade(float2 cellsPerPixel) {
+    return 1.0f - smoothstep(0.12f, 0.35f, max(cellsPerPixel.x, cellsPerPixel.y));
+}
+
+// The sky's light on a surface, besides the sun's: 0.50 everywhere, as before, but a little more
+// (up to 0.06) on faces turned one way across the sun's bearing and less on those turned the other,
+// so the two sides of a block that the sun does not reach no longer read as the same flat grey.
+static inline float skyFill(float3 normal, float3 sun) {
+    float2 across = float2(-sun.y, sun.x);
+    float length2 = dot(across, across);
+    if (length2 < 1e-6f) {
+        return 0.50f;
+    }
+    return 0.50f + 0.06f * dot(normal.xy, across * rsqrt(length2));
 }
 
 static inline bool hitBox(float3 origin, float3 inverseDirection, float3 low, float3 high,
@@ -266,6 +305,55 @@ static inline bool occluded(float3 origin, float3 direction, const device BoxDat
     return false;
 }
 
+// The farthest from a block's foot that its contact shade reaches, m (`groundOcclusion`).
+constant float contactReach = 3.0f;
+
+// How much the sky is hidden from a point on the ground by the blocks standing on it, from 0 in the
+// open to 1 at a wall's foot: a contact shade that fades over half the block's height, at most
+// `contactReach`, so the blocks sit on the ground rather than float over it. Illustrative, not a
+// calculation of the sky's view. Through the grid, only the columns within reach are searched,
+// which find every block a loop over them all would, so the two draw alike.
+static inline float groundOcclusion(float2 p, const device BoxData *boxes, int boxCount, constant BoxGrid &g,
+                                    const device uint *starts, const device uint *items) {
+    float occlusion = 0.0f;
+    if (g.dims.z != 0) {
+        float width = g.frame.z;
+        int2 columns = int2(g.dims.xy);
+        float2 far = g.frame.xy + float2(columns) * width;
+        if (any(p < g.frame.xy - contactReach) || any(p > far + contactReach)) {
+            return 0.0f;
+        }
+        int2 first = clamp(int2(floor((p - contactReach - g.frame.xy) / width)), int2(0), columns - 1);
+        int2 last = clamp(int2(floor((p + contactReach - g.frame.xy) / width)), int2(0), columns - 1);
+        for (int j = first.y; j <= last.y; ++j) {
+            for (int i = first.x; i <= last.x; ++i) {
+                uint begin = starts[i + columns.x * j];
+                uint end = starts[i + columns.x * j + 1];
+                for (uint e = begin; e < end; ++e) {
+                    BoxData box = boxes[items[e]];
+                    if (box.low.z > 0.05f) {
+                        continue;
+                    }
+                    float reach = clamp(0.5f * box.high.z, 0.3f, contactReach);
+                    float2 outside = max(max(box.low.xy - p, p - box.high.xy), float2(0.0f));
+                    occlusion = max(occlusion, 1.0f - smoothstep(0.0f, reach, length(outside)));
+                }
+            }
+        }
+        return occlusion;
+    }
+    for (int n = 0; n < boxCount; ++n) {
+        BoxData box = boxes[n];
+        if (box.low.z > 0.05f) {
+            continue;
+        }
+        float reach = clamp(0.5f * box.high.z, 0.3f, contactReach);
+        float2 outside = max(max(box.low.xy - p, p - box.high.xy), float2(0.0f));
+        occlusion = max(occlusion, 1.0f - smoothstep(0.0f, reach, length(outside)));
+    }
+    return occlusion;
+}
+
 // Colour of a lit surface point, tinted by the field channel the display mode selects.
 // The tint is only lightly shaded so that shadows do not distort the data.
 static inline float3 fieldTint(float3 base, float light, float4 field, constant RenderUniforms &u) {
@@ -316,8 +404,7 @@ fragment SceneOut sceneFragment(VertexOut in [[stage_in]],
     int gaugeCount = int(u.counts.y);
 
     // Background sky.
-    float3 colour = mix(float3(0.62f, 0.70f, 0.80f), float3(0.22f, 0.36f, 0.62f),
-                        clamp(direction.z * 1.6f, 0.0f, 1.0f));
+    float3 colour = skyColour(direction, sun);
     float nearest = 1.0e9f;
 
     // Ground plane z = 0.
@@ -328,22 +415,28 @@ fragment SceneOut sceneFragment(VertexOut in [[stage_in]],
             float3 p = origin + t * direction;
             bool inside = p.x >= 0.0f && p.y >= 0.0f && p.x <= domain.x && p.y <= domain.y;
             float3 base = inside ? float3(0.46f, 0.47f, 0.49f) : float3(0.33f, 0.34f, 0.36f);
-            // 10 m grid, antialiased with screen-space derivatives.
+            // 10 m grid, antialiased with screen-space derivatives, and faded out where it would
+            // crowd into a moiré towards the horizon.
             float2 cell = p.xy / 10.0f;
-            float2 line = abs(fract(cell - 0.5f) - 0.5f) / max(fwidth(cell), 1e-5f);
-            float grid = 1.0f - clamp(min(line.x, line.y), 0.0f, 1.0f);
+            float2 cellsPerPixel = fwidth(cell);
+            float2 line = abs(fract(cell - 0.5f) - 0.5f) / max(cellsPerPixel, 1e-5f);
+            float grid = (1.0f - clamp(min(line.x, line.y), 0.0f, 1.0f)) * gridFade(cellsPerPixel);
             base = mix(base, base * 1.3f, grid * (inside ? 0.6f : 0.3f));
             float light = 0.45f + 0.55f * max(sun.z, 0.0f);
             float crater = inside ? shadeCrater(p.xy, u, base, light) : 0.0f;
             if (occluded(p + float3(0.0f, 0.0f, 0.01f), sun, boxes, boxCount, boxGrid, gridStarts, gridItems)) {
                 light *= 0.62f;
             }
+            // The blocks' contact shade at their feet (`groundOcclusion`).
+            light *= 1.0f - 0.35f * groundOcclusion(p.xy, boxes, boxCount, boxGrid, gridStarts, gridItems);
             colour = base * light;
             if (inside) {
                 float3 uvw = float3(p.xy, 0.5f * cellSize) / domain;
                 colour = fieldTint(base, light, field.sample(linearSampler, uvw), u);
                 // The crater's earth over the paint, so that it reads once the run has left it.
                 colour = mix(colour, base * light, 0.7f * crater);
+            } else {
+                colour = hazed(colour, t);
             }
         }
     }
@@ -375,8 +468,20 @@ fragment SceneOut sceneFragment(VertexOut in [[stage_in]],
             diffuse = 0.0f;
         }
         // Faint storey lines give the blocks a sense of scale.
-        float storey = normal.z == 0.0f ? smoothstep(0.42f, 0.5f, abs(fract(p.z / 3.0f) - 0.5f)) : 0.0f;
-        float light = (0.50f + 0.50f * diffuse) * (1.0f - 0.10f * storey);
+        // They fade out where storeys are under a few pixels apart, where they would alias.
+        float storeys = p.z / 3.0f;
+        float storey = normal.z == 0.0f
+            ? smoothstep(0.42f, 0.5f, abs(fract(storeys) - 0.5f)) * (1.0f - smoothstep(0.12f, 0.35f, fwidth(storeys)))
+            : 0.0f;
+        // A wall darkens a little towards its foot where it stands on the ground, as the ground
+        // darkens towards it (`groundOcclusion`): over its lowest metre and a half, or half its
+        // height if less.
+        float foot = 0.0f;
+        if (normal.z == 0.0f && boxes[n].low.z <= 0.05f) {
+            float reach = clamp(0.5f * boxes[n].high.z, 0.3f, 1.5f);
+            foot = 1.0f - smoothstep(0.0f, reach, p.z - boxes[n].low.z);
+        }
+        float light = (skyFill(normal, sun) + 0.50f * diffuse) * (1.0f - 0.10f * storey) * (1.0f - 0.25f * foot);
         // An envelope's one-way damage, when judged: none, glass broken alone, then moderate,
         // heavy, hazardous and failed.
         // EnvelopeDamageColour.palette; a test keeps the two the same.
@@ -879,7 +984,8 @@ fragment float4 paintFragment(PaintOut in [[stage_in]],
     // Shaded as the surface beneath is, without its shadows, and tinted as `fieldTint` tints it.
     float3 normal = patch[3].xyz;
     bool ground = patch[3].w > 0.5f;
-    float light = ground ? 0.45f + 0.55f * max(u.sun.z, 0.0f) : 0.50f + 0.50f * max(dot(normal, u.sun.xyz), 0.0f);
+    float light = ground ? 0.45f + 0.55f * max(u.sun.z, 0.0f)
+                         : skyFill(normal, u.sun.xyz) + 0.50f * max(dot(normal, u.sun.xyz), 0.0f);
     float3 base = ground ? float3(0.46f, 0.47f, 0.49f) : float3(0.80f, 0.79f, 0.76f);
     float dataLight = 0.78f + 0.22f * light;
     return float4(mix(base * light, glow(t) * dataLight, smoothstep(0.0f, 0.12f, t) * 0.92f), 1.0f);
@@ -916,7 +1022,16 @@ vertex LineOut lineVertex(uint vertexID [[vertex_id]],
     float4 ca = projectPoint(a.xyz, u);
     float4 cb = projectPoint(b, u);
     LineOut out;
-    // Drawn only where both ends are in front of the eye.
+    // Hidden where both ends are behind the near plane; where one is, cut back to just in front of
+    // it, so that a long line (a stand-off line, the cloud's track) stays drawn as the eye moves in
+    // among the scene rather than vanishing whole. A clip-space point is affine in the world point,
+    // so the cut is a blend of the two ends.
+    float inFront = 1.001f * near;
+    if (ca.w < inFront && cb.w > inFront) {
+        ca = mix(ca, cb, (inFront - ca.w) / (cb.w - ca.w));
+    } else if (cb.w < inFront && ca.w > inFront) {
+        cb = mix(cb, ca, (inFront - cb.w) / (ca.w - cb.w));
+    }
     if (ca.w < near || cb.w < near) {
         out.position = float4(0.0f, 0.0f, 2.0f, 1.0f);
         return out;
@@ -1019,8 +1134,10 @@ fragment float4 terrainFragment(TerrainOut in [[stage_in]],
     float3 base = inside ? float3(0.53f, 0.47f, 0.38f) : float3(0.38f, 0.34f, 0.28f);
     // 10 m contour lines, antialiased with screen-space derivatives.
     float level = p.z / 10.0f;
-    float line = abs(fract(level - 0.5f) - 0.5f) / max(fwidth(level), 1e-5f);
-    base = mix(base, base * 0.75f, (1.0f - clamp(line, 0.0f, 1.0f)) * 0.5f);
+    float levelsPerPixel = fwidth(level);
+    float line = abs(fract(level - 0.5f) - 0.5f) / max(levelsPerPixel, 1e-5f);
+    float contour = (1.0f - clamp(line, 0.0f, 1.0f)) * gridFade(float2(levelsPerPixel));
+    base = mix(base, base * 0.75f, contour * 0.5f);
     float3 normal = normalize(in.normal);
     float light = 0.45f + 0.55f * max(dot(normal, u.sun.xyz), 0.0f);
     float crater = inside ? shadeCrater(p.xy, u, base, light) : 0.0f;
@@ -1047,7 +1164,7 @@ fragment float4 structureFragment(MeshOut in [[stage_in]], constant MeshUniforms
     if (dot(normal, u.eye.xyz - in.world) < 0.0f) {
         normal = -normal;
     }
-    float light = 0.50f + 0.50f * max(dot(normal, u.sun.xyz), 0.0f);
+    float light = skyFill(normal, u.sun.xyz) + 0.50f * max(dot(normal, u.sun.xyz), 0.0f);
     float dataLight = 0.78f + 0.22f * light;
 
     // The material's own colour, with steel's highlight of the sun; shading through amber to dark
@@ -1114,7 +1231,7 @@ fragment float4 freestandingFragment(MeshOut in [[stage_in]], constant MeshUnifo
     if (dot(normal, u.eye.xyz - in.world) < 0.0f) {
         normal = -normal;
     }
-    float light = 0.50f + 0.50f * max(dot(normal, u.sun.xyz), 0.0f);
+    float light = skyFill(normal, u.sun.xyz) + 0.50f * max(dot(normal, u.sun.xyz), 0.0f);
     float3 colour = in.damage > 0.5f ? float3(0.30f, 0.45f, 0.70f) : float3(0.78f, 0.66f, 0.46f);
     return float4(colour * light, 1.0f);
 }
@@ -1154,6 +1271,46 @@ fragment float4 glassFragment(MeshOut in [[stage_in]], constant MeshUniforms &u 
     return float4(colour, saturate(alpha));
 }
 
+static inline float luma(float3 c) { return dot(c, float3(0.299f, 0.587f, 0.114f)); }
+
+// The first pass's colour at `pixel` with its stair-stepped edges smoothed: the ray-traced blocks
+// and the ground's horizon take one ray a pixel, so their edges were jagged. A fast approximate
+// antialiasing after Lottes (FXAA, NVIDIA 2009), in its small form: where the four diagonal
+// neighbours' brightness differs by more than a threshold, the colour is blended along the edge
+// they show; elsewhere, which is every smooth stretch of the blast's colour scales, the pixel is
+// read unchanged. `RenderUniforms.clip.z` 0 turns it off.
+static float3 smoothedScene(texture2d<float> scene, uint2 pixel) {
+    constexpr sampler bilinear(filter::linear, address::clamp_to_edge);
+    float2 size = float2(float(scene.get_width()), float(scene.get_height()));
+    float2 texel = 1.0f / size;
+    float2 uv = (float2(pixel) + 0.5f) * texel;
+    float3 middle = scene.read(pixel).rgb;
+    float3 nw = scene.sample(bilinear, uv + float2(-1.0f, -1.0f) * texel).rgb;
+    float3 ne = scene.sample(bilinear, uv + float2(1.0f, -1.0f) * texel).rgb;
+    float3 sw = scene.sample(bilinear, uv + float2(-1.0f, 1.0f) * texel).rgb;
+    float3 se = scene.sample(bilinear, uv + float2(1.0f, 1.0f) * texel).rgb;
+    float lumaM = luma(middle);
+    float lumaNW = luma(nw);
+    float lumaNE = luma(ne);
+    float lumaSW = luma(sw);
+    float lumaSE = luma(se);
+    float lumaMin = min(lumaM, min(min(lumaNW, lumaNE), min(lumaSW, lumaSE)));
+    float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
+    if (lumaMax - lumaMin < max(0.0312f, 0.125f * lumaMax)) {
+        return middle;
+    }
+    float2 along = float2(-((lumaNW + lumaNE) - (lumaSW + lumaSE)), (lumaNW + lumaSW) - (lumaNE + lumaSE));
+    float reduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * (0.25f / 8.0f), 1.0f / 128.0f);
+    float scale = 1.0f / (min(fabs(along.x), fabs(along.y)) + reduce);
+    along = clamp(along * scale, float2(-8.0f), float2(8.0f)) * texel;
+    float3 inner = 0.5f * (scene.sample(bilinear, uv + along * (1.0f / 3.0f - 0.5f)).rgb
+                           + scene.sample(bilinear, uv + along * (2.0f / 3.0f - 0.5f)).rgb);
+    float3 outer = 0.5f * inner
+        + 0.25f * (scene.sample(bilinear, uv - 0.5f * along).rgb + scene.sample(bilinear, uv + 0.5f * along).rgb);
+    float lumaOuter = luma(outer);
+    return lumaOuter < lumaMin || lumaOuter > lumaMax ? inner : outer;
+}
+
 // Second pass: lays the blast wave over the finished scene.
 fragment float4 compositeFragment(VertexOut in [[stage_in]],
                                   constant RenderUniforms &u [[buffer(0)]],
@@ -1162,7 +1319,7 @@ fragment float4 compositeFragment(VertexOut in [[stage_in]],
                                   texture3d<float> field [[texture(2)]]) {
     constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
     uint2 pixel = uint2(in.position.xy);
-    float3 colour = sceneColour.read(pixel).rgb;
+    float3 colour = u.clip.z > 0.5f ? smoothedScene(sceneColour, pixel) : sceneColour.read(pixel).rgb;
     float depth = sceneDepth.read(pixel);
 
     float3 origin = u.eye.xyz;
@@ -1201,7 +1358,10 @@ fragment float4 compositeFragment(VertexOut in [[stage_in]],
         if (leave > enter) {
             const int steps = 192;
             float stepLength = (leave - enter) / float(steps);
-            float jitter = fract(sin(dot(in.position.xy, float2(12.9898f, 78.233f))) * 43758.5453f);
+            // Each pixel's march starts a different share of a step in, to trade the steps' banding
+            // for fine noise: interleaved gradient noise (Jimenez, 2014), which, unlike the sine hash
+            // it replaced, keeps its spread at any pixel's coordinates in fast maths.
+            float jitter = fract(52.9829189f * fract(dot(in.position.xy, float2(0.06711056f, 0.00583715f))));
             float3 accumulated = float3(0.0f);
             float transmittance = 1.0f;
             float3 inverseDomain = 1.0f / domain;
