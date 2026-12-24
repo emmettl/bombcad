@@ -103,6 +103,37 @@ extension FacadeLoadSurrogate {
         loadFactor: (walls: Double, roof: Double)? = nil, scatterScale: (walls: Double, roof: Double)? = nil,
         impulseRatio: (walls: Double, roof: Double)? = nil, learnedPeaks: Bool = false
     ) -> (chances: [StructureChance], seconds: Double) {
+        let result = structureProbabilities(
+            estimate, mass: base, cellSize: cellSize, constructions: constructions, uncertainty: uncertainty,
+            binS: binS, coefficients: coefficients, roofCoefficients: roofCoefficients,
+            strengthScatter: strengthScatter, loadFactor: loadFactor, scatterScale: scatterScale,
+            impulseRatio: impulseRatio, learnedPeaks: learnedPeaks, keepDraws: false)
+        return (result.chances, result.seconds)
+    }
+
+    /// A building's walls and roof in one draw: the worst damage level its walls reached, and its
+    /// roof's (`EnvelopeDamageLevel`'s raw values, 0 for none).
+    public struct StructureDraw: Sendable, Equatable {
+        public var walls: UInt8
+        public var roof: UInt8
+
+        public init(walls: UInt8, roof: UInt8) {
+            self.walls = walls
+            self.roof = roof
+        }
+    }
+
+    /// The chances as above, and with `keepDraws` each building's outcome draw by draw, in the
+    /// chances' order (`StructureDraw`): the draws the chances count, unchanged by keeping them.
+    public static func structureProbabilities(
+        _ estimate: Estimate, mass base: Double, cellSize: Float,
+        constructions: (UUID) -> EnvelopeConstruction,
+        uncertainty: Uncertainty = Uncertainty(), binS: Double = 0.7e-3,
+        coefficients: Coefficients = .adopted,
+        roofCoefficients: Coefficients? = .roofs, strengthScatter: Bool = true,
+        loadFactor: (walls: Double, roof: Double)? = nil, scatterScale: (walls: Double, roof: Double)? = nil,
+        impulseRatio: (walls: Double, roof: Double)? = nil, learnedPeaks: Bool = false, keepDraws: Bool
+    ) -> (chances: [StructureChance], draws: [[StructureDraw]]?, seconds: Double) {
         let start = ContinuousClock.now
         let draws = max(1, uncertainty.samples)
         let masses = uncertainty.masses(base: base, draws: draws)
@@ -159,7 +190,9 @@ extension FacadeLoadSurrogate {
             )?.levels.upperBound.rawValue ?? 0
         }
 
-        var results = [StructureChance?](repeating: nil, count: owners.count)
+        // Each building's chances, and with `keepDraws` its draws.
+        var results = [(chance: StructureChance, draws: [StructureDraw])?](
+            repeating: nil, count: owners.count)
         _ = SDOFResponseMemo.remembering {
             results.withUnsafeMutableBufferPointer { out in
                 concurrently(iterations: owners.count) { b in
@@ -204,11 +237,15 @@ extension FacadeLoadSurrogate {
                                 * max(roof ? ratios.roof : ratios.walls, 1)) > 0
                     }
                     guard !possible.isEmpty else {
-                        out[b] = StructureChance(owner: owners[b])
+                        out[b] = (
+                            StructureChance(owner: owners[b]),
+                            keepDraws ? Array(repeating: StructureDraw(walls: 0, roof: 0), count: draws) : []
+                        )
                         return
                     }
                     let anyOwn = possible.contains { estimate.features[$0].learnedPeakScatter != nil }
                     var counts = [Double](repeating: 0, count: 3)
+                    var mine: [StructureDraw] = []
                     for k in 0..<draws {
                         let mass = masses[k]
                         let wallWeak = exp(
@@ -266,17 +303,26 @@ extension FacadeLoadSurrogate {
                         counts[0] += worstWall >= EnvelopeDamageLevel.moderate.rawValue ? 1 : 0
                         counts[1] += worstWall >= EnvelopeDamageLevel.heavy.rawValue ? 1 : 0
                         counts[2] += worstRoof >= EnvelopeDamageLevel.moderate.rawValue ? 1 : 0
+                        if keepDraws {
+                            mine.append(
+                                StructureDraw(
+                                    walls: UInt8(clamping: worstWall), roof: UInt8(clamping: worstRoof)))
+                        }
                     }
                     let d = Double(draws)
-                    out[b] = StructureChance(
-                        owner: owners[b], wallsModerate: counts[0] / d, wallsHeavy: counts[1] / d,
-                        roofModerate: counts[2] / d)
+                    out[b] = (
+                        StructureChance(
+                            owner: owners[b], wallsModerate: counts[0] / d, wallsHeavy: counts[1] / d,
+                            roofModerate: counts[2] / d),
+                        mine
+                    )
                 }
             }
         }
         let took = start.duration(to: .now)
         return (
-            results.compactMap { $0 },
+            results.compactMap { $0?.chance },
+            keepDraws ? results.compactMap { $0?.draws } : nil,
             Double(took.components.seconds) + Double(took.components.attoseconds) * 1e-18
         )
     }
