@@ -629,7 +629,7 @@ struct MeshOut {
     float4 position [[position]];
     float3 world;
     float damage [[flat]];
-    // The element's material: linear RGB under full light, and in w its highlight's strength
+    // The element's material: display RGB under full light, and in w its highlight's strength
     // (`MaterialAppearance`).
     float4 appearance [[flat]];
 };

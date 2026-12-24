@@ -57,7 +57,9 @@ public enum MaterialAppearance: Sendable, Equatable, CaseIterable {
     /// place among `allCases`, from 1; 0 is a plain block, drawn neutral.
     public var blockCode: Float { Float(Self.allCases.firstIndex(of: self)! + 1) }
 
-    /// Linear RGB under full light, and in `w` how strongly it shows the sun's highlight.
+    /// RGB under full light, and in `w` how strongly it shows the sun's highlight. The values are
+    /// display (sRGB-encoded) values, chosen by eye: the renderer writes them straight into a plain
+    /// `bgra8Unorm` target with no conversion, and the snapshots tag that as sRGB.
     public var colour: SIMD4<Float> {
         switch self {
         case .concrete: SIMD4(0.80, 0.79, 0.76, 0)
