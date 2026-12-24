@@ -151,7 +151,11 @@ was made an option only so that nothing shipped moves without a decision.
 
 - BlastModel's whole suite with every option off: 1,120 tests in 228 suites pass (42 min here),
   including the 4 new tests (1 fixity, 3 pull-off).
-- With all three options on: see below.
+- With all three options on (fixity 0.35): 1,117 of 1,120 pass. The three that fail each pin
+  today's default: `EnvelopeCantileverTests` "A one-way strip resists 8 M / L²…" (its fixed over
+  simple stiffness ratio, 5), `EnvelopePanelTests` "A reinforced concrete panel's resistance and
+  stiffness, worked by hand" (the clamped stiffness), and `EnvelopeDamageTests`' facing wall
+  (moderate to none, as in the first round). No other test moved, the sheet pull-off included.
 
 ### Checked and found right
 
