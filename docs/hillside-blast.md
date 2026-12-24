@@ -2180,3 +2180,44 @@ passes. Before-and-after stand-in renders of the three crags are in the project'
   piece's measured ends (the narrowest still 0.26 of its width) and was taken out; the slab needs
   stage 3q's `slabc` pose to find it, which is on the Studio. *The gravel's soft facets*, and all of
   the dust items in emmettl/bombcad-work#153, need the app's renderer to judge and were left.
+
+### Stage 3s, second pass: the crag's top and its beds' lines, 24 December 2026
+
+Same session, same standing and the same limits: BlastModel built and tested on Linux, checked with
+the stand-in renders only.
+
+**What was wrong.** Printed row by row, the long crag's top bed, where it stands, was one plane
+following the bed's dip from where it meets the slope to its front, 8 to 9 m deep and falling about
+1 m over that depth. Seen from along the flank that plane and its 1 m front were the long slab. Its
+soft beds (three shales and a sandstone among its five) were each weathered back by one depth all
+along the crag, 0.6 to 1.4 m for a shale, so each drew one long dark line across it.
+
+**What changed** (`outcropMesh`).
+- *A crowned, lumpy top.* A crag's top falls away toward its front, by 0.6 of the top bed's
+  thickness at 0.7 of the way out (`cragCrown`), and rises and falls by up to about a fifth of it at
+  a metre or so along the run. Its front edge is as it was.
+- *Soft beds weathered back unevenly.* A crag's soft bed is set back by 0.3 to 1.3 of its own
+  depth along the run, changing over a few metres, rather than by one depth all along.
+
+**The look, frankly** (stand-in renders). From along the flank the long crag's top now reads as
+broken, uneven rock rather than one flat slab; from its right end its beds still stack as shelves.
+From in front, the dark lines of the soft beds now come and go along the crag, but its beds are
+still plainly courses from a little way off, as bedded rock is; how strongly they read in the app
+depends on its shading of the partings, which the stand-in does not have.
+
+**Left for the Mac, and why.** These are judged in the app's renderer; reading the code suggests
+where to start, but no values were guessed.
+- *The floor gravel's soft facets.* `crushedStone`'s facet blend is a pixel wide for a cobble close
+  in, so the facets should not be soft from it; more likely causes are the facet tilt being halved
+  where a stone is sunk (`1 - 0.5 * buried`) and `bumped`'s noise normal on top of the facets.
+  Try a cobble's tilt at full strength first.
+- *The face's arch at a weak firing.* A weak firing is weak both out of the face and at its
+  bench-top vent, while its neighbours' vent dust spreads 0.9 to 1.9 spacings along the strip and
+  bridges over it high up, and their dust out of the face (0.75 of that spread) does not fill it
+  low down: a hole with dust over it. Weakening a weak firing out of the face only would make the
+  gap a low notch in the bank's front instead; whether that reads better is for the eye.
+- *The dark band under the bank at 8 to 12 s* is the face's rock shading in the dust's shadow
+  (stage 3r), so it is the rock shader's `dustShadow` term, not the dust's light.
+- *Grey recesses, speckle, the ridge plume's dense middle and its stem, the crest close shot's haze,
+  the haze at 12 s and the lean*: each is a balance against something stage 3r fixed (the bank's
+  depth, the plume's strength, the haze's cost), so each needs before-and-after frames.
