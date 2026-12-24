@@ -848,7 +848,8 @@ public final class SceneRenderer {
 
         // Pass 0: the shadow map, from the sun, when a structure or an object is there to cast one.
         var sunView = MeshUniforms(
-            eye: .zero, right: .zero, up: .zero, forward: .zero, projection: .zero, lattice: .zero, dims: .zero,
+            eye: .zero, right: .zero, up: .zero, forward: .zero, projection: .zero, lattice: .zero,
+            dims: .zero,
             sun: .zero)
         var sunMap = noShadowMap
         let casters =
@@ -1154,7 +1155,8 @@ public final class SceneRenderer {
         var deep: Float = 1
         for corner in 0..<8 {
             let point = SIMD3<Float>(
-                corner & 1 == 0 ? 0 : domain.x, corner & 2 == 0 ? 0 : domain.y, corner & 4 == 0 ? 0 : domain.z)
+                corner & 1 == 0 ? 0 : domain.x, corner & 2 == 0 ? 0 : domain.y, corner & 4 == 0 ? 0 : domain.z
+            )
             let offset = point - centre
             half = max(half, abs(simd_dot(offset, right)), abs(simd_dot(offset, up)))
             deep = max(deep, abs(simd_dot(offset, forward)))
@@ -1173,7 +1175,8 @@ public final class SceneRenderer {
     private func shadowTarget() -> MTLTexture? {
         if let shadowMap { return shadowMap }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: Self.depthFormat, width: Self.shadowMapSize, height: Self.shadowMapSize, mipmapped: false)
+            pixelFormat: Self.depthFormat, width: Self.shadowMapSize, height: Self.shadowMapSize,
+            mipmapped: false)
         descriptor.usage = [.renderTarget, .shaderRead]
         descriptor.storageMode = .private
         shadowMap = device.makeTexture(descriptor: descriptor)
@@ -1198,7 +1201,8 @@ public final class SceneRenderer {
                 var mesh = view
                 mesh.lattice = SIMD4(structure.origin, structure.elementSize)
                 mesh.dims = SIMD4(
-                    Float(structure.ex), Float(structure.ey), Float(structure.ez), Float(structure.stateStride / 4))
+                    Float(structure.ex), Float(structure.ey), Float(structure.ez),
+                    Float(structure.stateStride / 4))
                 encoder.setRenderPipelineState(shadowStructurePipeline)
                 encoder.setVertexBuffer(structure.instances, offset: 0, index: 0)
                 encoder.setVertexBuffer(structure.nodes, offset: 0, index: 1)
