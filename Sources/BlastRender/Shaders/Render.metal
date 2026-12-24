@@ -88,8 +88,51 @@ struct MeshUniforms {
     float4 projection;  // x, y = focal scales, z = near, w = far
     float4 lattice;     // xyz = origin, w = element size
     float4 dims;        // xyz = lattice cells, w = floats of state per element
-    float4 sun;
+    float4 sun;         // xyz = towards the light; w = 1 for the sun's own view (`sunView`)
 };
+
+// A world point in clip space: through the eye's perspective, or, for the sun's view that draws the
+// shadow map (`sun.w` 1), straight along the sun's rays: an orthographic view with `projection`'s
+// x and y the reciprocals of its half-width and half-height and depth from 0 at the eye to 1 at `w`.
+static inline float4 projectMesh(float3 world, constant MeshUniforms &u) {
+    float3 relative = world - u.eye.xyz;
+    float3 view = float3(dot(relative, u.right.xyz), dot(relative, u.up.xyz), dot(relative, u.forward.xyz));
+    if (u.sun.w > 0.5f) {
+        return float4(view.x * u.projection.x, view.y * u.projection.y, view.z / u.projection.w, 1.0f);
+    }
+    float near = u.projection.z;
+    float far = u.projection.w;
+    return float4(view.x * u.projection.x, view.y * u.projection.y, far / (far - near) * (view.z - near), view.z);
+}
+
+// The side of the shadow map, texels (`SceneRenderer.shadowMapSize`).
+constant float shadowMapSize = 2048.0f;
+
+// How much of the sun reaches `world`, from 0 in shadow to 1, by the shadow map that the deforming
+// structure, the freestanding objects and the blocks were drawn into from the sun (`sunView`), so that
+// a structure casts a shadow and receives one. Four filtered taps soften the edge over about two
+// texels. 1 everywhere when the frame drew no map (`sunView.sun.w` 0) and outside the map. The point
+// is moved off its surface along `normal` by a texel and a half against self-shadowing.
+static inline float sunlit(float3 world, float3 normal, constant MeshUniforms &s, depth2d<float> map) {
+    if (s.sun.w < 0.5f) {
+        return 1.0f;
+    }
+    float texelWorld = 2.0f / (s.projection.x * shadowMapSize);
+    float4 c = projectMesh(world + normal * (1.5f * texelWorld), s);
+    float2 uv = float2(0.5f + 0.5f * c.x, 0.5f - 0.5f * c.y);
+    if (any(uv < float2(0.0f)) || any(uv > float2(1.0f)) || c.z >= 1.0f) {
+        return 1.0f;
+    }
+    constexpr sampler compare(filter::linear, address::clamp_to_edge, compare_func::less_equal);
+    float reference = c.z - 1.5f * texelWorld / s.projection.w;
+    float texel = 1.0f / shadowMapSize;
+    float lit = 0.0f;
+    lit += map.sample_compare(compare, uv + float2(-0.5f, -0.5f) * texel, reference);
+    lit += map.sample_compare(compare, uv + float2(0.5f, -0.5f) * texel, reference);
+    lit += map.sample_compare(compare, uv + float2(-0.5f, 0.5f) * texel, reference);
+    lit += map.sample_compare(compare, uv + float2(0.5f, 0.5f) * texel, reference);
+    return 0.25f * lit;
+}
 
 // Matches `StructureNode` in Structure.metal.
 struct MeshNode {
@@ -391,7 +434,9 @@ fragment SceneOut sceneFragment(VertexOut in [[stage_in]],
                                 constant BoxGrid &boxGrid [[buffer(3)]],
                                 const device uint *gridStarts [[buffer(4)]],
                                 const device uint *gridItems [[buffer(5)]],
-                                texture3d<float> field [[texture(0)]]) {
+                                constant MeshUniforms &sunView [[buffer(6)]],
+                                texture3d<float> field [[texture(0)]],
+                                depth2d<float> shadowMap [[texture(1)]]) {
     constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
 
     float3 origin = u.eye.xyz;
@@ -424,9 +469,10 @@ fragment SceneOut sceneFragment(VertexOut in [[stage_in]],
             base = mix(base, base * 1.3f, grid * (inside ? 0.6f : 0.3f));
             float light = 0.45f + 0.55f * max(sun.z, 0.0f);
             float crater = inside ? shadeCrater(p.xy, u, base, light) : 0.0f;
-            if (occluded(p + float3(0.0f, 0.0f, 0.01f), sun, boxes, boxCount, boxGrid, gridStarts, gridItems)) {
-                light *= 0.62f;
-            }
+            // In the blocks' shadow, by a ray, or the structure's, by the shadow map.
+            float sunReaches = occluded(p + float3(0.0f, 0.0f, 0.01f), sun, boxes, boxCount, boxGrid, gridStarts, gridItems)
+                ? 0.0f : sunlit(p, float3(0.0f, 0.0f, 1.0f), sunView, shadowMap);
+            light *= 0.62f + 0.38f * sunReaches;
             // The blocks' contact shade at their feet (`groundOcclusion`).
             light *= 1.0f - 0.35f * groundOcclusion(p.xy, boxes, boxCount, boxGrid, gridStarts, gridItems);
             colour = base * light;
@@ -466,6 +512,9 @@ fragment SceneOut sceneFragment(VertexOut in [[stage_in]],
         float diffuse = max(dot(normal, sun), 0.0f);
         if (diffuse > 0.0f && occluded(p + normal * 0.01f, sun, boxes, boxCount, boxGrid, gridStarts, gridItems)) {
             diffuse = 0.0f;
+        }
+        if (diffuse > 0.0f) {
+            diffuse *= sunlit(p, normal, sunView, shadowMap);
         }
         // Faint storey lines give the blocks a sense of scale.
         // They fade out where storeys are under a few pixels apart, where they would alias.
@@ -657,12 +706,7 @@ vertex MeshOut structureVertex(uint vertexID [[vertex_id]],
         return out;
     }
 
-    float3 relative = world - u.eye.xyz;
-    float3 view = float3(dot(relative, u.right.xyz), dot(relative, u.up.xyz), dot(relative, u.forward.xyz));
-    float near = u.projection.z;
-    float far = u.projection.w;
-    out.position = float4(view.x * u.projection.x, view.y * u.projection.y,
-                          far / (far - near) * (view.z - near), view.z);
+    out.position = projectMesh(world, u);
     out.world = world;
     return out;
 }
@@ -761,12 +805,7 @@ vertex MeshOut shellVertex(uint vertexID [[vertex_id]],
         world = centre + offset * size;
         out.damage = 2.0f;
     }
-    float3 relative = world - u.eye.xyz;
-    float3 view = float3(dot(relative, u.right.xyz), dot(relative, u.up.xyz), dot(relative, u.forward.xyz));
-    float near = u.projection.z;
-    float far = u.projection.w;
-    out.position = float4(view.x * u.projection.x, view.y * u.projection.y,
-                          far / (far - near) * (view.z - near), view.z);
+    out.position = projectMesh(world, u);
     out.world = world;
     return out;
 }
@@ -827,12 +866,7 @@ vertex MeshOut beamVertex(uint vertexID [[vertex_id]],
     float3 world = reference[beam.node[end]].xyz + float3(node.displacement) + s2 * beam.width * d2
         + s3 * beam.depth * d3;
     out.damage = damage[instanceID];
-    float3 relative = world - u.eye.xyz;
-    float3 view = float3(dot(relative, u.right.xyz), dot(relative, u.up.xyz), dot(relative, u.forward.xyz));
-    float near = u.projection.z;
-    float far = u.projection.w;
-    out.position = float4(view.x * u.projection.x, view.y * u.projection.y,
-                          far / (far - near) * (view.z - near), view.z);
+    out.position = projectMesh(world, u);
     out.world = world;
     return out;
 }
@@ -1125,7 +1159,9 @@ fragment float4 terrainFragment(TerrainOut in [[stage_in]],
                                 constant TerrainMesh &t [[buffer(1)]],
                                 const device float4 *patches [[buffer(2)]],
                                 const device float *values [[buffer(3)]],
-                                texture3d<float> field [[texture(0)]]) {
+                                constant MeshUniforms &sunView [[buffer(4)]],
+                                texture3d<float> field [[texture(0)]],
+                                depth2d<float> shadowMap [[texture(1)]]) {
     constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
     float3 domain = u.domain.xyz;
     float3 p = in.world;
@@ -1140,6 +1176,7 @@ fragment float4 terrainFragment(TerrainOut in [[stage_in]],
     base = mix(base, base * 0.75f, contour * 0.5f);
     float3 normal = normalize(in.normal);
     float light = 0.45f + 0.55f * max(dot(normal, u.sun.xyz), 0.0f);
+    light *= 0.62f + 0.38f * sunlit(p, normal, sunView, shadowMap);
     float crater = inside ? shadeCrater(p.xy, u, base, light) : 0.0f;
     float3 colour = base * light;
     if (inside && t.dims.z != 0) {
@@ -1159,12 +1196,15 @@ fragment float4 terrainFragment(TerrainOut in [[stage_in]],
     return float4(colour, 1.0f);
 }
 
-fragment float4 structureFragment(MeshOut in [[stage_in]], constant MeshUniforms &u [[buffer(0)]]) {
+fragment float4 structureFragment(MeshOut in [[stage_in]], constant MeshUniforms &u [[buffer(0)]],
+                                  constant MeshUniforms &sunView [[buffer(1)]],
+                                  depth2d<float> shadowMap [[texture(0)]]) {
     float3 normal = normalize(cross(dfdx(in.world), dfdy(in.world)));
     if (dot(normal, u.eye.xyz - in.world) < 0.0f) {
         normal = -normal;
     }
-    float light = skyFill(normal, u.sun.xyz) + 0.50f * max(dot(normal, u.sun.xyz), 0.0f);
+    float light = skyFill(normal, u.sun.xyz)
+        + 0.50f * max(dot(normal, u.sun.xyz), 0.0f) * sunlit(in.world, normal, sunView, shadowMap);
     float dataLight = 0.78f + 0.22f * light;
 
     // The material's own colour, with steel's highlight of the sun; shading through amber to dark
@@ -1212,26 +1252,41 @@ vertex MeshOut freestandingVertex(uint vertexID [[vertex_id]],
     local[(axis + 1) % 3] = corner.x == 0 ? -1.0f : 1.0f;
     local[(axis + 2) % 3] = corner.y == 0 ? -1.0f : 1.0f;
     float3 world = box.centre.xyz + rotate(box.rotation, local * box.halfSize.xyz);
-    float3 relative = world - u.eye.xyz;
-    float3 view = float3(dot(relative, u.right.xyz), dot(relative, u.up.xyz), dot(relative, u.forward.xyz));
-    float near = u.projection.z;
-    float far = u.projection.w;
     MeshOut out;
-    out.position = float4(view.x * u.projection.x, view.y * u.projection.y,
-                          far / (far - near) * (view.z - near), view.z);
+    out.position = projectMesh(world, u);
     out.world = world;
     out.damage = box.centre.w;
     out.appearance = float4(0.0f);
     return out;
 }
 
+// The blocks drawn into the shadow map, so that they shade the structure: 36 vertices a block.
+vertex float4 blockShadowVertex(uint vertexID [[vertex_id]],
+                                uint instanceID [[instance_id]],
+                                const device BoxData *boxes [[buffer(0)]],
+                                constant MeshUniforms &u [[buffer(1)]]) {
+    BoxData box = boxes[instanceID];
+    uint face = vertexID / 6;
+    uint axis = face >> 1;
+    const uint2 quad[6] = {uint2(0, 0), uint2(1, 0), uint2(1, 1), uint2(0, 0), uint2(1, 1), uint2(0, 1)};
+    uint2 corner = quad[vertexID % 6];
+    float3 pick = float3(0.0f);
+    pick[axis] = float(face & 1u);
+    pick[(axis + 1) % 3] = float(corner.x);
+    pick[(axis + 2) % 3] = float(corner.y);
+    return projectMesh(mix(box.low.xyz, box.high.xyz, pick), u);
+}
+
 // Cars in a muted blue, boxes in tan, lit like the structure.
-fragment float4 freestandingFragment(MeshOut in [[stage_in]], constant MeshUniforms &u [[buffer(0)]]) {
+fragment float4 freestandingFragment(MeshOut in [[stage_in]], constant MeshUniforms &u [[buffer(0)]],
+                                     constant MeshUniforms &sunView [[buffer(1)]],
+                                     depth2d<float> shadowMap [[texture(0)]]) {
     float3 normal = normalize(cross(dfdx(in.world), dfdy(in.world)));
     if (dot(normal, u.eye.xyz - in.world) < 0.0f) {
         normal = -normal;
     }
-    float light = skyFill(normal, u.sun.xyz) + 0.50f * max(dot(normal, u.sun.xyz), 0.0f);
+    float light = skyFill(normal, u.sun.xyz)
+        + 0.50f * max(dot(normal, u.sun.xyz), 0.0f) * sunlit(in.world, normal, sunView, shadowMap);
     float3 colour = in.damage > 0.5f ? float3(0.30f, 0.45f, 0.70f) : float3(0.78f, 0.66f, 0.46f);
     return float4(colour * light, 1.0f);
 }
