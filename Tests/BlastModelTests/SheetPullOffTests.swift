@@ -3,7 +3,8 @@ import Testing
 
 @testable import BlastModel
 
-/// A sheet's pull on its screws measured from its permanent set (`EnvelopePanel.sheetPullOffFromSet`).
+/// A sheet's pull on its screws measured from its permanent set (`EnvelopePanel.sheetPullOffFromSet`,
+/// the default since 24 December 2026).
 @Suite("Sheet pull-off from the permanent set")
 struct SheetPullOffTests {
     let system = EnvelopePanel.profiledSheetOneWay(profile: .swedsteelSTW35, span: 1.8, continuous: true)
@@ -48,5 +49,14 @@ struct SheetPullOffTests {
             #expect(pull >= previous * 0.98)
             previous = max(previous, pull)
         }
+    }
+
+    @Test("Measured from the set by default; BOMBCAD_SHEET_PULLOFF_FROM_PLANE restores the plane")
+    func byDefault() {
+        let plane = ProcessInfo.processInfo.environment["BOMBCAD_SHEET_PULLOFF_FROM_PLANE"] != nil
+        #expect(EnvelopePanel.sheetPullOffFromSet == !plane)
+        let r = response(peak: 4 * system.ultimateResistance, duration: 0.01)
+        let pull = EnvelopePanel.sheetPullOff(system, response: r, suction: 0, span: 1.8)
+        #expect(plane ? pull == 0 : pull > 0)
     }
 }

@@ -47,14 +47,14 @@ extension EnvelopePanel {
         return min(pullOut, pullThrough)
     }
 
-    /// Whether a sheet's pull on its screws is measured from its permanent set
-    /// (`sheetPullOff`): off by default; `BOMBCAD_SHEET_PULLOFF_FROM_SET` turns it on. Off, the
-    /// pull counts only the sheet's deflection past its supports' plane, so a sheet that yields
-    /// inward and springs back towards it, pulling on its screws all the way, is taken not to
-    /// pull at all: a heavier load can keep a roof on that a lighter one blew off
+    /// Whether a sheet's pull on its screws is measured from its permanent set (`sheetPullOff`):
+    /// the default since 24 December 2026; `BOMBCAD_SHEET_PULLOFF_FROM_PLANE` restores the earlier
+    /// rule. That rule counted only the sheet's deflection past its supports' plane, so a sheet
+    /// that yields inward and springs back towards it, pulling on its screws all the way, was
+    /// taken not to pull at all: a heavier load could keep a roof on that a lighter one blew off
     /// (docs/profiled-sheeting.md, "Pull-off after a permanent set").
     public static let sheetPullOffFromSet =
-        ProcessInfo.processInfo.environment["BOMBCAD_SHEET_PULLOFF_FROM_SET"] != nil
+        ProcessInfo.processInfo.environment["BOMBCAD_SHEET_PULLOFF_FROM_PLANE"] == nil
 
     /// The largest reaction per metre of support pulling a sheet off its screws (N/m), on a span
     /// `span`: pushed in, it bears on its supports, and only coming back out does it pull on its
