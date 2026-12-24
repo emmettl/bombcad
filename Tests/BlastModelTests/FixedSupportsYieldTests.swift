@@ -25,10 +25,10 @@ struct FixedSupportsYieldTests {
         let span = 3.0
         let rigid = EnvelopePanel.reinforcedOneWay(
             thickness: 0.2, depth: 0.1, steelArea: 600e-6, material: material, span: span, edges: .fixed,
-            supportsYield: false)
+            supportsYield: false, fixity: nil)
         let yielding = EnvelopePanel.reinforcedOneWay(
             thickness: 0.2, depth: 0.1, steelArea: 600e-6, material: material, span: span, edges: .fixed,
-            supportsYield: true)
+            supportsYield: true, fixity: nil)
         let m = moment(steelArea: 600e-6, depth: 0.1)
         #expect(yielding.backbone.count == 2)
         #expect(abs(yielding.backbone[0].y / (12 * m / (span * span)) - 1) < 1e-12)
@@ -57,13 +57,13 @@ struct FixedSupportsYieldTests {
         for (a, b) in [(4.0, 4.0), (3.0, 4.5), (3.0, 6.0)] {
             let rigid = EnvelopePanel.reinforcedConcrete(
                 thickness: 0.2, depth: 0.15, steelArea: 800e-6, material: material, a: a, b: b,
-                supportsYield: false)
+                supportsYield: false, fixity: nil)
             let yielding = EnvelopePanel.reinforcedConcrete(
                 thickness: 0.2, depth: 0.15, steelArea: 800e-6, material: material, a: a, b: b,
-                supportsYield: true)
+                supportsYield: true, fixity: nil)
             let simple = EnvelopePanel.reinforcedConcrete(
                 thickness: 0.2, depth: 0.15, steelArea: 800e-6, material: material, a: a, b: b,
-                edges: .simplySupported, supportsYield: true)
+                edges: .simplySupported, supportsYield: true, fixity: nil)
             let m = moment(steelArea: 800e-6, depth: 0.15)
             #expect(yielding.backbone.count == 2)
             #expect(abs(yielding.stiffness / rigid.stiffness - 1) < 1e-12)
@@ -83,10 +83,10 @@ struct FixedSupportsYieldTests {
         // A square panel: the clamped line is about 1.8 times UFC's equivalent stiffness.
         let rigid = EnvelopePanel.reinforcedConcrete(
             thickness: 0.2, depth: 0.15, steelArea: 800e-6, material: material, a: 4, b: 4,
-            supportsYield: false)
+            supportsYield: false, fixity: nil)
         let yielding = EnvelopePanel.reinforcedConcrete(
             thickness: 0.2, depth: 0.15, steelArea: 800e-6, material: material, a: 4, b: 4,
-            supportsYield: true)
+            supportsYield: true, fixity: nil)
         let ratio = rigid.stiffness / (yielding.ultimateResistance / yielding.equivalentElasticDeflection)
         #expect(ratio > 1.7 && ratio < 1.9)
     }
@@ -100,7 +100,10 @@ struct FixedSupportsYieldTests {
             thickness: 0.2, depth: 0.1, steelArea: 600e-6, material: material, span: 3, edges: .fixed)
         let panel = EnvelopePanel.reinforcedConcrete(
             thickness: 0.2, depth: 0.15, steelArea: 800e-6, material: material, a: 4, b: 4)
-        if !EnvelopePanel.fixedSupportsYield {
+        #expect(
+            (EnvelopePanel.edgeFixity == nil)
+                == (ProcessInfo.processInfo.environment["BOMBCAD_EDGE_FIXITY"] == nil))
+        if !EnvelopePanel.fixedSupportsYield, EnvelopePanel.edgeFixity == nil {
             #expect(strip.backbone.count == 1 && panel.backbone.count == 1)
         }
     }
@@ -111,7 +114,7 @@ struct FixedSupportsYieldTests {
         func strip(_ edges: EnvelopePanel.Edges, _ yields: Bool) -> SDOFSystem {
             EnvelopePanel.reinforcedOneWay(
                 thickness: 0.2, depth: 0.1, steelArea: 600e-6, material: material, span: 3, edges: edges,
-                supportsYield: yields)
+                supportsYield: yields, fixity: nil)
         }
         let width = 1e-4
         for impulse in [300.0, 1_000, 3_000] {  // Pa s, elastic to well past yield
