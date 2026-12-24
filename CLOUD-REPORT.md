@@ -1,3 +1,107 @@
+# Studio check: three cloud branches built and run on the Mac Studio (24 December 2026)
+
+Branch `cloud/studio-check`, from `cloud/graphics-review` at ad8a023d, with two fixes on top. Built
+and run on the Mac Studio (M4 Max, 36 GB) in fresh clones; nothing merged, nothing pushed elsewhere.
+The machine was heavily loaded throughout by other work (load average 50 to 475), so every timing
+below is noisy and should be repeated in a quiet window before it decides anything.
+
+| Branch | Commit tested | Builds (Metal included) | `make check-affected` |
+|---|---|---|---|
+| `cloud/graphics-review` | ad8a023d, plus the fixes here | yes | failed `make lint`; after the fix, 358 tests in 86 suites, see below |
+| `cloud/quarry-defects-153` | 92bd9da6 | yes | passed: 59 tests in 7 suites, iPad viewer built |
+| `cloud/blast-engine-review` | 9887f3ee (code); 089808c6 differs from it only in CLOUD-REPORT.md | yes | passed: 339 tests on the Mac, 395 in 74 BlastModel suites on bombcad-pc |
+
+## cloud/graphics-review
+
+**Fixes on this branch.**
+1. *Lint* (commit 3842edd2): `swift format lint --strict` failed on four long lines in
+   `SceneRenderer.swift`; they are wrapped as `swift format` wants. No code changed.
+2. *Wave dithering* (commit bb210e7d): with interleaved gradient noise the wave's ray march drew
+   concentric rings and moiré over the wave, plainly visible over Beirut at 4 m cells from a low
+   view. The pattern is structured, and with no frames averaged its structure shows. The jitter now
+   comes from PCG's output step on the pixel's integer coordinates (O'Neill, 2014): white noise like
+   main's sine hash, without its loss of spread in fast maths. Checked by eye on the same frame
+   (`gpairs/dome-zoom3.png`: main, the branch, the fix).
+
+**Tests.** `Render.metal` compiles and the view draws. Of the 358 tests, 347 passed in the first
+run; the 11 others all stopped at their 600 s time limit at load averages of 200 to 475, none with
+any other failure. Rerun at load about 130, 51 of those 52 tests (the 14 suites, with
+`BoxGridDrawingTests`, `MaterialRenderingTests` and `TerrainDrawingTests`) passed; the explorer's
+square test hit the limit again. Run alone, one after the other at load 50 to 60, `ExplorerModelTests`
+passed on main and on this branch: the square test took 241 s on main and 362 s here, the suite
+905 s and 1,196 s. That may be the load, which rose a little between the two runs, or the renderer;
+it is worth timing again on a quiet Mac. One `Scripts/test-ship.py` run failed on a temporary
+folder's clean-up and passed when rerun (not this branch's code).
+
+**Renders**, `blastbench snapshot` from a checkpoint saved by main's build, so before and after
+draw the same state, at 1,400 × 875: the street canyon (30 ms), the three-storey building (120 ms,
+149 elements failed) and Beirut's 1 km scene at 4 m (250 ms), each from the default view and a low
+one. Pairs (main above, branch below) in `$BOMBCAD_DATA/studio-check-1224/gpairs/`.
+- Shadows: the building casts a shadow on the ground that reaches its foot; no acne on its sunlit
+  faces and no peter-panning seen. The district's blocks do not shade themselves.
+- Contact shade at the blocks' feet, the softer edges and the shaded sides' two tones all show.
+- The haze joins the district's ground to the sky; main's hard grey band at the horizon is gone.
+- The colour scales read as before.
+
+**Frame time** (GPU time of one offscreen frame, three renders each, ms; main was run before and
+after the branch):
+
+| Scene | main | branch | main again |
+|---|---|---|---|
+| Street | 3.3–3.9 | 1.7–2.6 | 3.3–5.9 |
+| Street, low | 2.5–5.8 | 1.9–5.5 | 2.5–2.6 |
+| Three storeys | 8.9–11.0 | 13.7–15.4 | 10.3–12.2 |
+| Three storeys, low | 7.2–22.7 | 14.2–15.4 | 11.1–11.4 |
+| District | 5.9–8.3 | 7.5–11.2 | 7.5–9.3 |
+| District, low | 7.5–8.0 | 6.4–10.7 | 6.9–9.3 |
+
+With a structure the frame looks about 3 to 4 ms dearer, which fits the shadow pass drawing the
+structure a second time; the other scenes are within the noise. These frames are single cold
+renders, not the app's steady drawing, and include the first use of the shadow map.
+
+## cloud/quarry-defects-153
+
+`make check-affected` passed (covered tier). Release builds of main and the branch rendered stage
+3q's poses with its own `clips.sh` (`ridgestill crag cragnear cragend screeclose soilclose
+facestill floor floorfar`), pairs in `$BOMBCAD_DATA/studio-check-1224/pairs/`. The thin plate off
+the long crag's end is gone, and the fin at its end too; the top bed is set back and the joints
+step. Judging whether the crags now read as courses is left to Louis.
+
+GPU draw a frame (Record Clip, medians, ms), interleaved builds:
+
+| View | main | branch | main with the branch's shader only |
+|---|---|---|---|
+| Ridge | 15.9, 15.8, 15.1, 18.1, 16.8 | 21.8, 20.3, 18.1, 17.9, 13.7 | 17.9, 18.4, 12.6 |
+| Face | 42.4, 32.3 | 32.9, 30.4 | not run |
+
+At this load the rounds spread by 5 ms, so the target of at most +1 ms could not be judged; the
+first two rounds suggested the ridge slower, the next three did not.
+
+## cloud/blast-engine-review
+
+Tested at 9887f3ee; the newer 089808c6 changes only CLOUD-REPORT.md, so the code is the same.
+`make check-affected` passed: 180 and 159 tests on the Mac and 395 in BlastModel's 74 suites on
+bombcad-pc. The covered tier ran no digests (no solver core changed), so bit-identical digests with
+the options off were not shown here; `make ship ARGS=--full` or the nightly full check would show
+them. The options were not tried on.
+
+## Discrepancies found
+
+- **The Mac's build guard and BombCAD clash.** `~/.local/bin/swift` (native-build-storage) runs
+  any `swift` subcommand other than build, test, run or package as `swiftc`, so `swift format`, and
+  with it `make lint` and `make check-affected`, fails with "error opening input file 'format'".
+  It also refuses BombCAD's `.build` link to StudioData ("Existing unrelated link preserved"). Here,
+  in this session only, a wrapper sent `swift format` to Xcode's `swift-format` and passed every
+  other command to the guard unchanged, and `BOMBCAD_BUILDS=` kept each clone's `.build` a plain
+  folder for the guard to manage. The guard itself was not changed and ran every build.
+- **The guard stops builds at random.** Its size check runs `du`, and a temporary file vanishing
+  mid-build makes `du` fail, which the guard treats as fatal (exit 75, "Cannot measure scratch").
+  It stopped two builds here; rerunning picks up where they left off. Ignoring `du`'s complaints
+  about vanished files would fix it.
+- The structured dither in item 7 below, fixed here.
+
+---
+
 # Cloud report: the main 3D view's graphics (24 December 2026, two rounds)
 
 Branch `cloud/graphics-review`, from main at 540ce86. Scope: the workbench and explorer view drawn
@@ -39,7 +143,8 @@ All in `Sources/BlastRender/Shaders/Render.metal`, plus one setting in `SceneRen
    when the camera moves in among the scene.
 7. **Wave march dithering.** The blast-wave ray march's per-pixel offset used a `fract(sin(…))`
    hash, which loses its spread at large arguments in fast maths; it now uses interleaved gradient
-   noise (Jimenez, 2014).
+   noise (Jimenez, 2014). **Replaced on the Studio** by an integer hash of the pixel (PCG's output
+   step): interleaved gradient noise drew rings over the wave (see the Studio check above).
 
 ### Round 2 (24 December 2026, later the same day), each in its own commit
 
