@@ -533,6 +533,9 @@ extension FacadeLoadSurrogate {
             public var outsideKept = 0
             public var liveBuildings = 0
             public var outsideTraining: [String: Int] = [:]
+            /// With `look(spread:)`, a handful of the look's own draws, each one way it could go
+            /// (emmettl/bombcad-work#120); nil for a preview or where none was asked.
+            public var spread: OutcomeSpread?
             public var totalSeconds: Double {
                 seconds.estimate + seconds.damage + seconds.glass + seconds.structure + learnedSeconds
             }
@@ -557,11 +560,16 @@ extension FacadeLoadSurrogate {
         /// look is the surrogate's alone and says why. The components take `terms`' coefficients (the
         /// adopted ones unless an option asks for others: emmettl/bombcad-work#98); the chances draw
         /// `uncertainty`'s scatter. A preview with `only` looks at the objects of those indices alone.
+        /// With `spread` above 0, and not a preview, the glass's and walls' draws are kept and that
+        /// many of them picked as the look's `spread` (`OutcomeSpread`); the chances are the same
+        /// either way.
         public func look(
             charge: SIMD3<Float>, mass: Double, constructions: (UUID) -> EnvelopeConstruction,
             uncertainty: Uncertainty, preview: Bool = false, parts: Parts = .all,
-            learned: LearnedField.Estimator? = nil, terms: TermSet = .adopted, only: Set<Int>? = nil
+            learned: LearnedField.Estimator? = nil, terms: TermSet = .adopted, only: Set<Int>? = nil,
+            spread: Int = 0
         ) -> Look {
+            let keepDraws = spread > 0 && !preview
             let coefficients = terms.coefficients
             func since(_ start: ContinuousClock.Instant) -> Double {
                 let took = start.duration(to: .now)
@@ -600,25 +608,36 @@ extension FacadeLoadSurrogate {
                 }.0 : []
             let damageS = since(clock)
             clock = .now
-            let glass =
-                parts.contains(.glass)
-                ? glassProbabilities(
+            var glass: [SideGlass] = []
+            var glassDraws: [[GlassDraw]]?
+            if parts.contains(.glass) {
+                (glass, glassDraws) = glassProbabilities(
                     sides: sides, mass: mass, cellSize: cellSize, uncertainty: uncertainty,
-                    coefficients: coefficients, responses: glassResponses
-                ).sides : []
+                    coefficients: coefficients, keepDraws: keepDraws, responses: glassResponses)
+            }
             let glassS = since(clock)
             clock = .now
-            let structure =
-                parts.contains(.structure)
-                ? SDOFResponseMemo.remembering(in: memo) {
+            var structure: [StructureChance] = []
+            var structureDraws: [[StructureDraw]]?
+            if parts.contains(.structure) {
+                let result = SDOFResponseMemo.remembering(in: memo) {
                     structureProbabilities(
                         estimate, mass: mass, cellSize: cellSize, constructions: constructions,
                         uncertainty: uncertainty, coefficients: coefficients,
-                        learnedPeaks: estimate.features.contains { $0.learnedPeakFactor != 1 })
-                }.0.chances : []
+                        learnedPeaks: estimate.features.contains { $0.learnedPeakFactor != 1 },
+                        keepDraws: keepDraws)
+                }.0
+                (structure, structureDraws) = (result.chances, result.draws)
+            }
             var look = Look(
                 estimate: estimate, damage: damage, glass: glass, structure: structure, charge: charge,
                 preview: preview, seconds: (estimateS, damageS, glassS, since(clock)))
+            if keepDraws {
+                look.spread = OutcomeSpread(
+                    sides: glass, glassDraws: glassDraws, structure: structure,
+                    structureDraws: structureDraws,
+                    uncertainty: uncertainty, mass: mass, count: spread)
+            }
             if learned != nil {
                 look.learnedStrips = estimate.features.reduce(0) { $0 + ($1.learnedPeakFactor != 1 ? 1 : 0) }
                 look.learnedSeconds = learnedS

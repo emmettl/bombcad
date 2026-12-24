@@ -11,6 +11,8 @@ extension SimulationModel {
     /// The draws a preview takes while dragging, for the glass's chances and for the walls' and
     /// roofs': fewer than a full estimate's 100, so a frame stays near a second on a large district.
     static let previewDraws = (glass: 10, structure: 20)
+    /// The outcomes a full look keeps of its draws (`OutcomeSpread`): five of 100, the 10th to the 90th.
+    static let spreadOutcomes = 5
 
     #if os(macOS)
         /// With Place Charge on, a press on the ground takes the drag: the charge follows the pointer
@@ -254,7 +256,8 @@ extension SimulationModel {
                         charge: waiting.charge, mass: Double(scenario.charge.mass),
                         constructions: { scenario.envelopeConstruction(for: $0) },
                         uncertainty: uncertainty,
-                        preview: waiting.preview, parts: parts, learned: estimator, terms: terms)
+                        preview: waiting.preview, parts: parts, learned: estimator, terms: terms,
+                        spread: waiting.preview ? 0 : Self.spreadOutcomes)
                 return (prepared, look, estimator, problem, networks, live, liveProblem)
             }.value
             guard let self else { return }
@@ -348,6 +351,8 @@ extension SimulationModel {
     /// look replaces them, and a preview says so.
     func applyLook(_ look: FacadeLoadSurrogate.Prepared.Look, parts: FacadeLoadSurrogate.Prepared.Parts) {
         if parts.contains(.damage) { envelopeDamage = look.damage }
+        // A preview's few draws are not the estimate's: its spread waits for the full look.
+        if parts.contains(.glass) { outcomeSpread = look.preview ? nil : look.spread }
         if parts.contains(.glass) { envelopeGlassChances = look.glass }
         if parts.contains(.structure) { envelopeStructureChances = look.structure }
         envelopeDamageIsEstimate = true
