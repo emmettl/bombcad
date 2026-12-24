@@ -341,6 +341,7 @@ public struct SDOFSystem: Codable, Hashable, Sendable {
         let loaded = pressures.count * substeps
         let total = loaded + Int((tail * period / h).rounded(.up))
         var r = 0.0
+        var lowestAfterPeak = 0.0
         // A while loop, not `for n in 0..<total`: unspecialised in a debug build, the range's
         // iterator cost a fifth of the steps' time.
         var n = 0
@@ -355,6 +356,9 @@ public struct SDOFSystem: Codable, Hashable, Sendable {
             if x > response.peakDeflection {
                 response.peakDeflection = x
                 response.peakTime = time
+                lowestAfterPeak = x
+            } else if x < lowestAfterPeak {
+                lowestAfterPeak = x
             }
             if x < response.reboundDeflection {
                 response.reboundDeflection = x
@@ -405,6 +409,7 @@ public struct SDOFSystem: Codable, Hashable, Sendable {
             n += 1
         }
         response.residualDeflection = permanent
+        response.lowestAfterPeak = lowestAfterPeak
         if let brittle, let n = brittle.fatigueExponent {
             response.equivalentStress = brittle.strength * pow(fatigue / brittle.referenceDuration, 1 / n)
         }
@@ -525,6 +530,9 @@ public struct SDOFResponse: Codable, Hashable, Sendable {
     public var velocityPassing: Double?
     /// Permanent set at the end, m.
     public var residualDeflection = 0.0
+    /// The smallest deflection reached after the largest inward one, m (negative if it went out):
+    /// how far it sprang back from its peak, whichever side of its supports it stayed.
+    public var lowestAfterPeak: Double?
     /// When the deflection, either way, passed the backbone's last point with no resistance left,
     /// if it did.
     public var lostResistanceAt: Double?

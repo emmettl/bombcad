@@ -1,4 +1,4 @@
-# Cloud report: blast engine review, 24 December 2026
+# Cloud report: blast engine review, 24 December 2026 (two rounds)
 
 Branch `cloud/blast-engine-review`, from main at 540ce86b. A cloud session on Linux: BlastModel and
 its tests were built and run here (Swift 6.4, `swift build --build-tests`, `swift test`); BlastCore,
@@ -103,5 +103,62 @@ the decision on the default.
    - decide whether levels grade ductility against X_E (UFC) or against the supports' yield, and
      update `EnvelopeDamageTests`' facing-wall expectation to match;
    - land with `make ship ARGS=--full`, the reason in the commit.
+
+## Second round (24 December, after "keep at it")
+
+Three options in all now, every one off by default: no shipped result moves unless one is set.
+
+### Edges held part of the way (`BOMBCAD_EDGE_FIXITY`, 0 to 1)
+
+The largest lead left by the first round: walls that never yield read about half the detailed
+rotation, because their junctions are not clamped. With a fixity f, a "fixed" reinforced concrete
+panel or strip is elastic on the clamped and simply supported plates' compliances weighed by f and
+1 − f, its edges yield at 1/f of the clamped pressure, then it follows the simply supported plate to
+the same resistance. f = 1 is supports that yield; f = 0 the simply supported stiffness.
+
+Walls past 0.1° on the damage references (triangular pulses), median share of the detailed rotation:
+
+| Fixity | All 34 | 10 kg | 50 kg | 200 kg | 500 kg |
+|---|---|---|---|---|---|
+| 1 | 0.60 | 0.51 | 0.74 | 0.50 | 0.66 |
+| 0.35 | 0.90 | 0.99 | 0.92 | 0.71 | 0.84 |
+| 0 | 1.07 | 1.20 | 1.09 | 0.76 | 0.87 |
+
+About 0.35 brings 10 and 50 kg within 8%. At 200–500 kg no fixity reaches the detailed rotation
+(frame action and eroding junctions, as the docs already say). Fitted on one building type and on
+the detailed model as referee, so a proposal for a construction setting, not a universal number.
+Docs: building-envelopes.md, "Edges held part of the way".
+
+### A sheeted roof that a heavier load keeps on (`BOMBCAD_SHEET_PULLOFF_FROM_SET`)
+
+**A real error, unsafe side.** Sweeping a triangular load from 0.5 kPa to 3 MPa at 2, 10 and 50 ms
+over walls and roofs of every construction (one-way and two-way), damage never fell as load rose
+except on profiled steel sheeting roofs: blown off its screws from 22.2 kPa at 2 ms, then kept on
+(heavy at most) from 34.7 kPa; at 10 ms blown off from 7.3 kPa and kept on from 9.1 kPa.
+
+The pull on the screws counted only deflection past the supports' plane. A sheet that yields
+inward keeps a permanent set and pulls on its screws as it springs back towards it, without ever
+passing that plane. The fix measures the spring-back from the set, using a new
+`SDOFResponse.lowestAfterPeak` (the least deflection after the peak, recorded on every response;
+it changes no other result but adds a key where responses are written to JSON, as in the laminated
+shell test's report). With it on, the sweep is monotonic. Elastic sheets are judged as before.
+Docs: profiled-sheeting.md, "Pull-off after a permanent set". New tests: `SheetPullOffTests` (3).
+
+Because it is an error rather than a modelling choice, I'd recommend turning this one on first; it
+was made an option only so that nothing shipped moves without a decision.
+
+### Checked and found right
+
+- Kingery–Bulmash (`KingeryBulmash.swift`, Swisdak's fits) against the reference implementation
+  from ARBRL-TR-02555's coefficients, Z 0.1 to 40: every parameter within 1% (positive duration
+  within 1.0%).
+- The envelope panels' plate and yield-line coefficients (Timoshenko's α and β, Johansen's yield
+  line, UFC's one-way resistances and stiffnesses, the cracked section, the dynamic increase
+  factors).
+- Blast injury's dynamic and reflected pressure relations and its duration scaling; the
+  air-induced ground shock's attenuation, impedance and superseismic horizontal velocity; the
+  fragment penetration's two concrete branches (continuous at x = 2d).
+- Not checked against their sources (not reachable from the cloud box): Bowen's and Bass's lethality
+  coefficients and UFC's fragment coefficients themselves.
 
 The branch is ready for review.
