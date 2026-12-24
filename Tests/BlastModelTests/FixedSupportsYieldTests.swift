@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import simd
 
 @testable import BlastModel
 
@@ -119,5 +120,44 @@ struct FixedSupportsYieldTests {
             }
             #expect(peaks[0] < peaks[1] && peaks[1] < peaks[2])
         }
+    }
+
+    @Test(
+        "Edges held part of the way: clamped at fixity 1, simply supported at 0, compliances weighed between")
+    func fixity() {
+        func panel(_ fixity: Double?, yields: Bool = false, edges: EnvelopePanel.Edges = .fixed) -> SDOFSystem
+        {
+            EnvelopePanel.reinforcedConcrete(
+                thickness: 0.2, depth: 0.15, steelArea: 800e-6, material: material, a: 4, b: 6, edges: edges,
+                supportsYield: yields, fixity: fixity)
+        }
+        let yielding = panel(nil, yields: true)
+        let whole = panel(1)
+        #expect(whole.backbone.count == 2)
+        for (a, b) in zip(whole.backbone, yielding.backbone) {
+            #expect(simd_length(a - b) < 1e-9 * simd_length(b))
+        }
+        let clamped = panel(nil)
+        let simple = panel(nil, edges: .simplySupported)
+        let free = panel(0)
+        #expect(free.backbone.count == 1)
+        #expect(abs(free.stiffness / simple.stiffness - 1) < 1e-12)
+        #expect(abs(free.ultimateResistance / clamped.ultimateResistance - 1) < 1e-12)
+        let half = panel(0.5)
+        #expect(
+            abs(1 / half.stiffness - (0.5 / clamped.stiffness + 0.5 / simple.stiffness)) < 1e-12
+                / half.stiffness)
+        // Its edges yield at twice the clamped plate's pressure, then it softens to the simply supported plate.
+        #expect(abs(half.backbone[0].y / (2 * yielding.backbone[0].y) - 1) < 1e-12)
+        let second = (half.backbone[1].y - half.backbone[0].y) / (half.backbone[1].x - half.backbone[0].x)
+        #expect(abs(second / simple.stiffness - 1) < 1e-9)
+        // The one-way strip the same way.
+        let strip = EnvelopePanel.reinforcedOneWay(
+            thickness: 0.2, depth: 0.1, steelArea: 600e-6, material: material, span: 3, edges: .fixed,
+            supportsYield: false, fixity: 0.5)
+        let rigid = EnvelopePanel.reinforcedOneWay(
+            thickness: 0.2, depth: 0.1, steelArea: 600e-6, material: material, span: 3, edges: .fixed,
+            supportsYield: false, fixity: nil)
+        #expect(abs(strip.stiffness / rigid.stiffness - 1 / (0.5 + 0.5 * 5)) < 1e-12)
     }
 }

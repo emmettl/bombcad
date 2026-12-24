@@ -795,6 +795,43 @@ fails is `EnvelopeDamageTests`' facing wall (6 × 4 m, about 350 kPa over 2 ms),
 falls from moderate to none. Grading by the deflection at the supports' yield instead would keep
 such a wall at moderate; which measure to grade by is part of the decision.
 
+### Edges held part of the way
+
+A second proposal from the same review, also off by default (`BOMBCAD_EDGE_FIXITY`, a fixity from
+0 to 1). Nothing below was run on a Mac.
+
+Supports that yield close only a fifth of the gap above. Most of the rest is elastic: on walls that
+never yield, the detailed buildings turn about twice as far as a clamped panel. A wall's edges are
+held by the walls, floors and roof it meets, and those turn with it, so they are neither clamped nor
+free. With a fixity f, a "fixed" reinforced concrete panel or strip is elastic on the clamped and
+simply supported plates' compliances weighed by f and 1 − f (1/K = f/K_clamped + (1 − f)/K_simple),
+until the moment at its edges, taken as f times the clamped plate's, reaches their capacity; then it
+follows the simply supported plate to the same yield-line resistance. Fixity 1 is supports that
+yield, 0 the simply supported panel with the fixed panel's resistance. Weighing compliances and
+scaling the edge moment by f are approximations of a plate on rotational springs, not its solution.
+
+On the damage references' walls past 0.1° (the same triangular pulses as above; median share of
+the detailed rotation, `python3 Scripts/reference/fixed_supports_yield.py`):
+
+| Fixity | All 34 | 10 kg (3) | 50 kg (16) | 200 kg (7) | 500 kg (8) |
+|---|---|---|---|---|---|
+| 1 (supports that yield) | 0.60 | 0.51 | 0.74 | 0.50 | 0.66 |
+| 0.5 | 0.85 | 0.89 | 0.85 | 0.64 | 0.82 |
+| 0.35 | 0.90 | 0.99 | 0.92 | 0.71 | 0.84 |
+| 0.2 | 0.97 | 1.09 | 0.99 | 0.74 | 0.85 |
+| 0 | 1.07 | 1.20 | 1.09 | 0.76 | 0.87 |
+
+A fixity of about 0.35 brings the 10 and 50 kg walls within 8% of the detailed rotation. At 200
+and 500 kg no fixity does: even simply supported, the walls read 0.76–0.87, since there the
+frame acts and its junctions erode, which no single panel sees (as above). The triangle reads the
+recorded fixed rotations at 0.93, so on the runs' own loads the best fixity may be a little higher.
+
+Limitations: one building type (6 × 6 m, 0.2 m walls and roof, one storey) and the detailed model
+as the referee, not measured walls. A long wall continuous over many bays, or a wall under a heavy
+slab, is held more firmly; a fixity belongs to a construction, not to every building. The same
+cautions as above hold before it could be a default: the live response's retraining, the reruns,
+and levels that can fall as X_E lengthens.
+
 **Before it could be the default** (the user's decision):
 - the live drag's learned response was trained on this SDOF (`LiveResponse`), so it would need new
   data (`scenebench response-data`) and retraining to agree with the full estimate again;
