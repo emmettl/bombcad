@@ -485,6 +485,68 @@ struct QuarryFlankTests {
         }
     }
 
+    @Test("No crag has a short plate standing off it: a bed's front alone stands at least 1.5 m along")
+    func cragPlates() throws {
+        // A thin dark plate a metre high and a metre along stood off the long crag's end, a lower
+        // bed's front standing alone where the beds over it were gone (emmettl/bombcad-work#153).
+        // Judged on the mesh as drawn: each row's stretches that stand 0.4 m or more out of the
+        // ground, joined along the run where their columns overlap.
+        let flank = try #require(QuarryFlank(face: Self.face))
+        var pieces = 0
+        for (k, crag) in flank.crags.enumerated() {
+            let mesh = QuarryFace.crag(crag, flank: flank, seed: UInt64(k))
+            let columns = Int(mesh.indices[1] - mesh.indices[0])
+            let rows = mesh.vertices.count / columns
+            let side = SIMD2(-crag.downhill.y, crag.downhill.x)
+            var stretches: [(row: Int, from: Int, to: Int, tall: Float)] = []
+            for i in 0..<rows {
+                let above = (0..<columns).map { j -> Float in
+                    let v = mesh.vertices[i * columns + j]
+                    return v.z - flank.groundHeight(v.x, v.y)
+                }
+                var j = 0
+                while j < columns {
+                    guard above[j] > 0.05 else {
+                        j += 1
+                        continue
+                    }
+                    var end = j
+                    while end + 1 < columns, above[end + 1] > 0.05 { end += 1 }
+                    stretches.append((i, j, end, above[j...end].max()!))
+                    j = end + 1
+                }
+            }
+            var parent = Array(stretches.indices)
+            func root(_ n: Int) -> Int { parent[n] == n ? n : root(parent[n]) }
+            for a in stretches.indices {
+                for b in stretches.indices
+                where stretches[b].row == stretches[a].row + 1 && stretches[a].from <= stretches[b].to + 1
+                    && stretches[b].from <= stretches[a].to + 1
+                {
+                    parent[root(a)] = root(b)
+                }
+            }
+            var groups: [Int: [Int]] = [:]
+            for n in stretches.indices { groups[root(n), default: []].append(n) }
+            func along(_ row: Int) -> Float {
+                let v = mesh.vertices[row * columns]
+                return simd_dot(SIMD2(v.x, v.y) - SIMD2(crag.centre.x, crag.centre.y), side)
+            }
+            let lengths = groups.values.map { g -> (Float, Float) in
+                let a = g.map { along(stretches[$0].row) }
+                return (a.max()! - a.min()!, g.map { stretches[$0].tall }.max()!)
+            }
+            let longest = lengths.map(\.0).max() ?? 0
+            for (length, tall) in lengths where tall > 0.4 && length < longest {
+                pieces += 1
+                #expect(
+                    length >= 1.5 || length >= 1.2 * tall,
+                    "crag \(k): a piece \(length) m along stands \(tall) m out of the ground")
+            }
+        }
+        print("crag pieces apart from the main body: \(pieces)")
+    }
+
     @Test("A ridge's weathering as drawn breaks along the strike, within reach of the solver's cells")
     func strikeRecess() {
         let n = QuarryFace.beddingNormal

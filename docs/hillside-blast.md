@@ -2096,3 +2096,127 @@ sheets (`exp/` holds their shaders), `wide/` (a wide view of the ridge's plume),
 
 **Tests.** `QuarryDustTests/faceDustMergesAndHazeBound` now also checks that some firings are weak,
 that their throws and heats differ, and that their clumps' throws differ.
+
+## Stage 3s: crags without plates or straight courses, scree that sits in shade, and more cobbles, 24 December 2026
+
+emmettl/bombcad-work#153, on the user's word of 23 December ("the quarry work should carry on until
+it meets the quality standards") and of 13 November ("keep working through the defects list until
+it looks strong"). Same standing: illustrative, for the eye; render-only geometry and shading,
+procedural, no third-party assets; nothing reaches the solver.
+
+**How this stage was made, and what it is not.** It was written in a cloud session on Linux, which
+cannot build BlastCore, BlastRender or the app, or run Metal. The crag geometry is in BlastModel,
+which builds and tests on Linux, so it was built, tested, and looked at by exporting the ridge's
+crags, ledge outcrops and ground from BlastModel and drawing them with a plain stand-in renderer
+(three.js in headless Chromium: one sun with shadows and a sky light, flat colours, none of
+`QuarryRender.metal`'s shading). Those renders show shape and silhouette only; they say nothing of
+how the rock's colour, joints or texture look in the app. The shader changes below were not
+compiled by Metal or seen at all; they were only parsed with clang as C++ for OpenCL against a
+stand-in Metal header, which found no errors beyond those main's file gives. Nothing in this stage was measured for frame cost, and nothing was looked
+at on a real screen. All of it needs a look on the Mac before it can stand.
+
+**What was wrong** (stage 3q's list, "The look, frankly", and emmettl/bombcad-work#153).
+- *A thin dark plate stood off the long crag's left end.*
+- *From a little way off a crag was large blocks in straight courses*: its joints ran through every
+  bed at the same place, so they drew straight lines down the whole crag, and its partings ran on as
+  long lines.
+- *Its top bed read as a long slab on edge from along the flank.*
+- *Scree stones in shade read as flat pale polygons with a faint outline.*
+- *The floor's larger stones were fewer than before stage 3q* (the burial trims their outlines).
+
+**What the plate was.** Exported from BlastModel (the ridge at 3,000 blocks, as the tests build
+it) and measured row by row along the crag's sweep, it was the front of a lower bed standing alone:
+where the beds over it were drawn back or gone and its own top ran under the slope, about 1.2 m
+along the run of that bed's front stood 1.0 m out of the ground, with bare slope between it and the
+beds' fronts about 3 m further down. In plan it touched the rest of the crag, so the outcrops'
+plan test (`outcropEnds`) could not see it.
+
+**What changed** (`QuarryFace.outcropMesh` and its constants, BlastModel, Linux-tested; ridge only,
+since only the ridge has crags).
+- *No plates or fins on a crag.* After a crag's ends settle, each row's profile is split into the
+  stretches that stand out of the slope, and those are joined along the run where their columns
+  overlap. A stretch narrower down the slope than 0.8 of its height, or 0.5 m, beside a broader one
+  in the same row goes under the slope; so does a piece shorter along the run than 1.2 times its
+  height, or 1.5 m, beside a longer one (`cragSlender`, `cragPlate`). The outcrops' own fin rule
+  (stage 3q) is the same code, now a function both use; the outcrops are unchanged.
+- *Joints that step from bed to bed.* Two in three of each bed's joints below the top bed are moved
+  along the run by up to 0.7 m (`cragJointStep`), no nearer than 0.5 m to the next. The top bed's
+  joints are left where they were, because where the top bed is gone is laid out by them: moving
+  them too left a new long slab at the crag's left end in the stand-in renders.
+- *Partings that step.* Each block over a parting has settled up or down by up to 0.25 of the
+  thinner bed there (`cragSettle`), so the parting steps at the joints rather than running on as
+  one line.
+- *A broken top.* The top bed is gone from over about a third more of the blocks it still covered
+  (`cragTopKept`, only where a crag has three layers or more), and where it stands it is set back
+  0.25 m behind the bed below instead of overhanging it.
+- The new randomness is drawn from the noise's hash, not the crag's random sequence, so each
+  crag's layout, beds and blocks are otherwise as they were.
+- *Scree in shade* (`screeGround`, unbuilt): each stone's steep facets are darker than its top by
+  up to about a fifth, in sun and shade alike, since the sky light alone barely told one facet from
+  the next; and the grit right against a proud stone is darker (a contact shadow a few centimetres
+  wide, up to 0.22 deep for a cobble, 0.18 for a pebble, against 0.15 and 0.12 before).
+- *More large stones on the floor* (`quarryFloor`, unbuilt): cobbles hold 0.18 of their cells
+  (0.14 before) and are sunk 0.6 as deep, so more of each shows. The floor's far tone follows the
+  shares, as before, but it will move slightly and was not measured.
+
+**Checked.** BlastModel builds on Linux (Swift 6.4) and the quarry suites pass: "Ridge cut flanks",
+"Ridge cut", the ridge view's and "Quarry face", 44 tests; with `cragPlates` added, the first three again, 27 tests. A new test, `cragPlates`, joins each
+crag's mesh rows into pieces as above and checks that no piece apart from the main body standing
+0.4 m or more out of the ground is shorter along the run than 1.5 m or 1.2 times its height. On
+main's code it fails on the long crag (a piece 1.21 m along standing 1.01 m); with this change it
+passes. Before-and-after stand-in renders of the three crags are in the project's shared files
+(`quarry-153/`, not in this repository).
+
+**The look, frankly** (stand-in renders only).
+- *The plate* is gone: the long crag's left end steps down in blocks with nothing standing apart.
+- *Courses*: the joints now step between beds and the crag's top steps up and down in blocks along
+  its length, rather than running as one long flat top. The partings are still long nearly level
+  lines from a little way off; the settling steps are small at that distance.
+- *Top bed from along the flank*: still a long slab along the top of the long crag's right half in
+  the stand-in render. Taking the top bed off more blocks broke it up from the front, not from along.
+- Not done: *the outcrop slab close in that tapers toward its far end.* A stricter end rule for
+  outcrops (rows at a stretch's ends hidden below 0.6 of its usual breadth, from 0.45) changed no
+  piece's measured ends (the narrowest still 0.26 of its width) and was taken out; the slab needs
+  stage 3q's `slabc` pose to find it, which is on the Studio. *The gravel's soft facets*, and all of
+  the dust items in emmettl/bombcad-work#153, need the app's renderer to judge and were left.
+
+### Stage 3s, second pass: the crag's top and its beds' lines, 24 December 2026
+
+Same session, same standing and the same limits: BlastModel built and tested on Linux, checked with
+the stand-in renders only.
+
+**What was wrong.** Printed row by row, the long crag's top bed, where it stands, was one plane
+following the bed's dip from where it meets the slope to its front, 8 to 9 m deep and falling about
+1 m over that depth. Seen from along the flank that plane and its 1 m front were the long slab. Its
+soft beds (three shales and a sandstone among its five) were each weathered back by one depth all
+along the crag, 0.6 to 1.4 m for a shale, so each drew one long dark line across it.
+
+**What changed** (`outcropMesh`).
+- *A crowned, lumpy top.* A crag's top falls away toward its front, by 0.6 of the top bed's
+  thickness at 0.7 of the way out (`cragCrown`), and rises and falls by up to about a fifth of it at
+  a metre or so along the run. Its front edge is as it was.
+- *Soft beds weathered back unevenly.* A crag's soft bed is set back by 0.3 to 1.3 of its own
+  depth along the run, changing over a few metres, rather than by one depth all along.
+
+**The look, frankly** (stand-in renders). From along the flank the long crag's top now reads as
+broken, uneven rock rather than one flat slab; from its right end its beds still stack as shelves.
+From in front, the dark lines of the soft beds now come and go along the crag, but its beds are
+still plainly courses from a little way off, as bedded rock is; how strongly they read in the app
+depends on its shading of the partings, which the stand-in does not have.
+
+**Left for the Mac, and why.** These are judged in the app's renderer; reading the code suggests
+where to start, but no values were guessed.
+- *The floor gravel's soft facets.* `crushedStone`'s facet blend is a pixel wide for a cobble close
+  in, so the facets should not be soft from it; more likely causes are the facet tilt being halved
+  where a stone is sunk (`1 - 0.5 * buried`) and `bumped`'s noise normal on top of the facets.
+  Try a cobble's tilt at full strength first.
+- *The face's arch at a weak firing.* A weak firing is weak both out of the face and at its
+  bench-top vent, while its neighbours' vent dust spreads 0.9 to 1.9 spacings along the strip and
+  bridges over it high up, and their dust out of the face (0.75 of that spread) does not fill it
+  low down: a hole with dust over it. Weakening a weak firing out of the face only would make the
+  gap a low notch in the bank's front instead; whether that reads better is for the eye.
+- *The dark band under the bank at 8 to 12 s* is the face's rock shading in the dust's shadow
+  (stage 3r), so it is the rock shader's `dustShadow` term, not the dust's light.
+- *Grey recesses, speckle, the ridge plume's dense middle and its stem, the crest close shot's haze,
+  the haze at 12 s and the lean*: each is a balance against something stage 3r fixed (the bank's
+  depth, the plume's strength, the haze's cost), so each needs before-and-after frames.

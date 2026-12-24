@@ -924,6 +924,27 @@ extension QuarryFace {
     /// thinner, it lay on the slope as a thin slab or lip.
     static let slabThickness: Float = 0.42
     static let slabTilt: Float = 0.3
+    /// What of a crag's row as settled stands out of the slope narrower down it than this share of
+    /// its height, or half a metre, is a fin, and goes under the slope (`outcropMesh`,
+    /// emmettl/bombcad-work#153).
+    static let cragSlender: Float = 0.8
+    /// A piece of a crag as settled, apart from its main body, shorter along the run than this times
+    /// its height, or 1.5 m, is a plate, and goes under the slope (`outcropMesh`,
+    /// emmettl/bombcad-work#153).
+    static let cragPlate: Float = 1.2
+    /// How far along the run a crag's joint may step from one bed to the next (m; `outcropMesh`,
+    /// emmettl/bombcad-work#153).
+    static let cragJointStep: Float = 0.7
+    /// How far each of a crag's blocks has settled, up or down, as a share of the thinner bed at its
+    /// parting (`outcropMesh`, emmettl/bombcad-work#153).
+    static let cragSettle: Float = 0.25
+    /// A crag's top bed is gone from over a block it still covered where the noise's hash for that
+    /// block, -1 to 1, is above this: about a third of them (`outcropMesh`,
+    /// emmettl/bombcad-work#153).
+    static let cragTopKept: Float = 0.3
+    /// How far a crag's top falls toward its front, as a share of the top bed's thickness, at 0.7 of
+    /// the way out (`outcropMesh`, emmettl/bombcad-work#153; its front falls by its own drops).
+    static let cragCrown: Float = 0.6
     /// How far a ledge's outcrop sinks under the ground at its ends (m; `outcropMesh`).
     static let outcropEnd: Float = 0.3
     /// The most an outcrop piece's line turns, a metre along it (radians; `outcrop`,
@@ -1281,6 +1302,32 @@ extension QuarryFace {
             }
             blocks.append(row)
         }
+        // A crag's joints step from bed to bed (emmettl/bombcad-work#153): carried through every bed
+        // at the same place, they drew straight lines down the whole crag, and from a little way off
+        // it read as large blocks in straight courses. Two in three of each bed's joints, the top
+        // bed's aside (where it is gone is laid out by its joints), are moved along the run, by up
+        // to `cragJointStep` and no nearer than half a metre to the next, after its blocks are
+        // drawn, so the rest of the crag is as it was.
+        if crag {
+            let seed = Int32(random * 1e4)
+            for layer in 0..<(m - 1) {
+                for n in joints[layer].indices
+                where QuarryNoise.hash(Int32(n), Int32(layer), seed &+ 8) > -0.3 {
+                    let low = n > 0 ? joints[layer][n - 1].at + 0.5 : 0.4
+                    let high = n < joints[layer].count - 1 ? joints[layer][n + 1].at - 0.5 : total - 0.4
+                    let step = QuarryNoise.hash(Int32(n), Int32(layer), seed &+ 7) * Self.cragJointStep
+                    joints[layer][n].at = max(low, min(high, joints[layer][n].at + step))
+                }
+            }
+            // The top bed gone from over more of its blocks (emmettl/bombcad-work#153): whole along
+            // the crag it read, from along the flank, as one long slab on edge.
+            for b in blocks[m - 1].indices
+            where m > 2 && blocks[m - 1][b].strip == 0
+                && QuarryNoise.hash(Int32(b), 3, seed &+ 9) > Self.cragTopKept
+            {
+                blocks[m - 1][b].strip = 1
+            }
+        }
         // A layer gone from over a block only where what is left under it is thick enough to stand
         // as a block: a thin lower layer left bare ran out over the slope as a thin plate or lip
         // (emmettl/bombcad-work#148).
@@ -1579,8 +1626,23 @@ extension QuarryFace {
                 // flush and sink as one block: with the lower layers drawn back into the slope, the
                 // top layer was left standing out of it alone, a thin plate or lip (until
                 // emmettl/bombcad-work#148).
-                var f = base - batter - (look.recess + gone) * stand + out + wobble
+                // A crag's soft beds weathered back unevenly along the run (emmettl/bombcad-work#153):
+                // recessed by the same depth all along, each drew a long dark line across the crag,
+                // and from a little way off its beds read as straight courses.
+                let recess =
+                    crag
+                    ? look.recess
+                        * (0.3
+                            + smoothstep(
+                                -0.25, 0.25,
+                                QuarryNoise.fbm(
+                                    SIMD3(u / 3.5, Float(layer) * 5.3, look.phase + 91), octaves: 2)))
+                    : look.recess
+                var f = base - batter - (recess + gone) * stand + out + wobble
                 if layer > 0 { f = min(f, fronts[layer - 1] + look.overhang * stand * stand) }
+                // A crag's top bed set back from the one below rather than overhanging it, so it
+                // reads as the crag's weathered top, not a slab laid on it (emmettl/bombcad-work#153).
+                if crag, layer == m - 1, m > 2 { f = min(f, fronts[layer - 1] - 0.25 * stand) }
                 f -= open * 0.3
                 fronts[layer] = f
                 drops[layer] =
@@ -1653,10 +1715,20 @@ extension QuarryFace {
             for (share, worn) in [(Float(0.35), Float(0.2)), (0.7, 0.6), (1, 1)] {
                 let s = share * topFront
                 let thick = level(topLevel, at(s)) - level(layers[m - 1].bottom, at(s))
+                // A crag's top crowned and lumpy (emmettl/bombcad-work#153): it falls away toward its
+                // front by up to `cragCrown` of the top bed, and rises and falls at a metre or so
+                // along the run; a plane following the bed's dip, up to 9 m deep on the long crag,
+                // it read from along the flank as a long slab.
+                var crown: Float = 0
+                if crag, share < 1 {
+                    let lump = QuarryNoise.fbm(SIMD3(u / 1.3, share * 3, phase + 71), octaves: 2)
+                    crown = thick * (Self.cragCrown * share * share + 0.2 * lump * share)
+                }
                 profile.append(
                     SIMD2(
                         s,
-                        level(topLevel, at(s)) - min(endDrop * thick, (lamina + drops[m - 1]) * worn) - 0.03)
+                        level(topLevel, at(s)) - min(endDrop * thick, (lamina + drops[m - 1]) * worn + crown)
+                            - 0.03)
                 )
             }
             // The partings between layers are not quite planes: each wanders a little up and down
@@ -1672,6 +1744,13 @@ extension QuarryFace {
                 if crag {
                     wander[layer] +=
                         0.4 * thin * QuarryNoise.fbm(SIMD3(u / 7, Float(layer) * 2.9, phase + 31), octaves: 2)
+                    // Each block over the parting settled a little its own way, so the parting steps
+                    // at the joints rather than running on as one line (emmettl/bombcad-work#153).
+                    let js = joints[layer]
+                    let b = js.firstIndex { $0.at > u } ?? js.count
+                    wander[layer] +=
+                        Self.cragSettle * thin
+                        * QuarryNoise.hash(Int32(b), Int32(layer), Int32(phase * 100) &+ 61)
                 }
             }
             func topOf(_ layer: Int, _ q: SIMD2<Float>) -> Float {
@@ -1780,23 +1859,23 @@ extension QuarryFace {
             }
             tilted.append(profile)
         }
-        // No fins (emmettl/bombcad-work#151): a ledge's outcrop row of which, as sunk, only its front
-        // stands out of the slope, narrower down the slope than about its own height or half a
-        // metre, or lower than 0.15 m, is sunk out of sight, and so is one left standing alone
-        // between sunk rows. Where a row's top went under the slope and its front stayed proud (as
-        // a piece sinks at its ends, or where the slope falls away in front), it stood as a thin
-        // wall, and in plan the piece ran out in a point or a tail.
-        if !crag {
+        // No fins (emmettl/bombcad-work#151): a row of which, as sunk, only its front stands out of
+        // the slope, narrower down the slope than about its own height or half a metre, or lower
+        // than 0.15 m, is hidden, and so is one left standing alone between hidden rows. Where a
+        // row's top went under the slope and its front stayed proud (as a piece sinks at its ends,
+        // or where the slope falls away in front), it stood as a thin wall, and in plan the piece
+        // ran out in a point or a tail. `shown(k)` gives each row's profile as (down the slope,
+        // height above the ground).
+        func fins(slender: Float, ends: Bool = true, _ shown: (Int) -> [SIMD2<Float>]) -> [Bool] {
             var hidden = [Bool](repeating: false, count: rows)
             var spans = [Float](repeating: 0, count: rows)
             var talls = [Float](repeating: 0, count: rows)
-            for (k, row) in built.enumerated() {
-                func at(_ s: Float) -> SIMD2<Float> { row.c + row.d * s }
-                let above = tilted[k].map { $0.y - sinks[k] - ground(at($0.x)) }
+            for k in 0..<rows {
+                let profile = shown(k)
                 var (low, high, tallest) = (Float.infinity, -Float.infinity, Float(0))
-                for i in 1..<above.count where above[i - 1] > 0 || above[i] > 0 {
-                    let (x0, x1) = (tilted[k][i - 1].x, tilted[k][i].x)
-                    let (a0, a1) = (above[i - 1], above[i])
+                for i in 1..<profile.count where profile[i - 1].y > 0 || profile[i].y > 0 {
+                    let (x0, x1) = (profile[i - 1].x, profile[i].x)
+                    let (a0, a1) = (profile[i - 1].y, profile[i].y)
                     let cross = x0 + (x1 - x0) * a0 / (a0 - a1)
                     let (from, to) = (a0 > 0 ? x0 : cross, a1 > 0 ? x1 : cross)
                     (low, high) = (min(low, from, to), max(high, from, to))
@@ -1804,11 +1883,11 @@ extension QuarryFace {
                 }
                 spans[k] = high - low
                 talls[k] = tallest
-                hidden[k] = tallest < 0.15 || high - low < max(0.5, 0.8 * tallest)
+                hidden[k] = tallest < 0.15 || high - low < max(0.5, slender * tallest)
             }
             // Each stretch of rows that shows ends where it is still broad: rows at its ends that show
             // less than 0.45 of its usual breadth down the slope, within the outer third of it, are
-            // sunk too, so it ends in a block's steep end, not a narrow lip or tail.
+            // hidden too, so it ends in a block's steep end, not a narrow lip or tail.
             var k = 0
             while k < rows {
                 guard !hidden[k] else {
@@ -1819,10 +1898,14 @@ extension QuarryFace {
                 while end + 1 < rows, !hidden[end + 1] { end += 1 }
                 let stretch = Array(k...end)
                 // A stretch shorter along the run than about half its height, or 0.9 m, stood as a
-                // thin upright plate: sunk whole.
+                // thin upright plate: hidden whole.
                 let tallest = stretch.map { talls[$0] }.max() ?? 0
                 if along[end] - along[k] < max(0.9, 0.5 * tallest) {
                     for q in stretch { hidden[q] = true }
+                    k = end + 1
+                    continue
+                }
+                guard ends else {
                     k = end + 1
                     continue
                 }
@@ -1842,6 +1925,13 @@ extension QuarryFace {
             where !hidden[k] && (k == 0 || hidden[k - 1]) && (k == rows - 1 || hidden[k + 1]) {
                 hidden[k] = true
             }
+            return hidden
+        }
+        if !crag {
+            let hidden = fins(slender: 0.8) { k in
+                func at(_ s: Float) -> SIMD2<Float> { built[k].c + built[k].d * s }
+                return tilted[k].map { SIMD2($0.x, $0.y - sinks[k] - ground(at($0.x))) }
+            }
             for (k, row) in built.enumerated() where hidden[k] {
                 func at(_ s: Float) -> SIMD2<Float> { row.c + row.d * s }
                 var rise: Float = 0.15
@@ -1849,6 +1939,7 @@ extension QuarryFace {
                 sinks[k] = rise + 0.45
             }
         }
+        var settled = [[SIMD3<Float>]](repeating: [], count: rows)
         for (k, row) in built.enumerated() {
             let (opens, c, d) = (row.opens, row.c, row.d)
             let (u, stand, sink) = (along[k], row.stand, sinks[k])
@@ -1882,10 +1973,116 @@ extension QuarryFace {
                         z -= max(0, patch + 0.2) * 0.8 * (1 - smoothstep(0.15, 1.2, low))
                     }
                 }
-                grid.append(SIMD3(xy.x, xy.y, z))
+                settled[k].append(SIMD3(xy.x, xy.y, z))
                 opened.append(opens[m - 1 - layerOf[column]])
             }
         }
+        // A crag's fins and plates (emmettl/bombcad-work#153). Where a bed is drawn back or gone over
+        // a lower one whose top runs under the slope, the lower bed's front can stand out of the
+        // slope alone, with the ground between it and the beds' fronts further down: a thin dark
+        // plate a metre high and a metre along stood off the long crag's end so. Each row's profile
+        // is split into the stretches that stand out of the slope, and those are joined along the
+        // run where they overlap. A stretch narrower down the slope than `cragSlender` times its
+        // height, or half a metre, beside a broader one, goes under the slope; so does a piece
+        // shorter along the run than `cragPlate` times its height, or 1.5 m, beside a longer one.
+        if crag {
+            struct Stretch {
+                var row: Int
+                var from: Int
+                var to: Int
+                var span: Float
+                var tall: Float
+            }
+            var stretches: [Stretch] = []
+            var rowStretches: [[Int]] = Array(repeating: [], count: rows)
+            for k in 0..<rows {
+                let row = settled[k]
+                let x = row.map { simd_dot(SIMD2($0.x, $0.y) - built[k].c, built[k].d) }
+                let above = row.map { $0.z - ground(SIMD2($0.x, $0.y)) }
+                func cross(_ a: Int, _ b: Int) -> Float {
+                    x[a] + (x[b] - x[a]) * above[a] / (above[a] - above[b])
+                }
+                var i = 0
+                while i < row.count {
+                    guard above[i] > 0 else {
+                        i += 1
+                        continue
+                    }
+                    var j = i
+                    while j + 1 < row.count, above[j + 1] > 0 { j += 1 }
+                    // Out to where the profile crosses the ground on either side.
+                    let xs =
+                        [i > 0 ? cross(i, i - 1) : x[i], j < row.count - 1 ? cross(j, j + 1) : x[j]]
+                        + x[i...j]
+                    rowStretches[k].append(stretches.count)
+                    stretches.append(
+                        Stretch(
+                            row: k, from: i, to: j, span: xs.max()! - xs.min()!, tall: above[i...j].max()!))
+                    i = j + 1
+                }
+            }
+            func sink(_ s: Stretch) {
+                for c in s.from...s.to {
+                    let q = settled[s.row][c]
+                    settled[s.row][c].z = min(q.z, ground(SIMD2(q.x, q.y)) - 0.35)
+                }
+            }
+            for k in 0..<rows {
+                let broadest = rowStretches[k].map { stretches[$0].span }.max() ?? 0
+                for n in rowStretches[k]
+                where stretches[n].span < max(0.5, Self.cragSlender * stretches[n].tall)
+                    && stretches[n].span < broadest
+                {
+                    sink(stretches[n])
+                    stretches[n].tall = 0
+                }
+            }
+            // Pieces: stretches in neighbouring rows joined where their columns overlap.
+            var parent = Array(stretches.indices)
+            func root(_ n: Int) -> Int {
+                var n = n
+                while parent[n] != n { n = parent[n] }
+                return n
+            }
+            for k in 1..<rows {
+                for a in rowStretches[k - 1] where stretches[a].tall > 0 {
+                    for b in rowStretches[k] where stretches[b].tall > 0 {
+                        if stretches[a].from <= stretches[b].to + 1, stretches[b].from <= stretches[a].to + 1
+                        {
+                            parent[root(a)] = root(b)
+                        }
+                    }
+                }
+            }
+            var pieces: [Int: [Int]] = [:]
+            for n in stretches.indices where stretches[n].tall > 0 { pieces[root(n), default: []].append(n) }
+            let longest =
+                pieces.values.map { piece in
+                    along[piece.map { stretches[$0].row }.max()!]
+                        - along[piece.map { stretches[$0].row }.min()!]
+                }.max() ?? 0
+            for piece in pieces.values {
+                let rowsOf = piece.map { stretches[$0].row }
+                let length = along[rowsOf.max()!] - along[rowsOf.min()!]
+                let tall = piece.map { stretches[$0].tall }.max()!
+                if length < longest, length < max(1.5, Self.cragPlate * tall) {
+                    for n in piece { sink(stretches[n]) }
+                }
+            }
+            let hidden = fins(slender: Self.cragSlender, ends: false) { k in
+                settled[k].map {
+                    SIMD2(
+                        simd_dot(SIMD2($0.x, $0.y) - built[k].c, built[k].d), $0.z - ground(SIMD2($0.x, $0.y))
+                    )
+                }
+            }
+            for k in 0..<rows where hidden[k] {
+                var rise: Float = 0.15
+                for q in settled[k] { rise = max(rise, q.z - ground(SIMD2(q.x, q.y))) }
+                settled[k] = settled[k].map { SIMD3($0.x, $0.y, $0.z - rise - 0.45) }
+            }
+        }
+        for row in settled { grid += row }
         // Which way is out, from the sweep's own handedness: each row's profile runs from its buried
         // back over the top and down the fronts to its foot, so the rock lies on the same side of
         // it all along, and the top faces up where the run's way along and its way down the slope
