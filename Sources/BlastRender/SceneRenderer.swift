@@ -1037,6 +1037,21 @@ public final class SceneRenderer {
             sceneEncoder.setFragmentBuffer(paintPatches, offset: 0, index: 0)
             sceneEncoder.setFragmentBuffer(paintValues, offset: 0, index: 1)
             sceneEncoder.setFragmentBytes(&mesh, length: MemoryLayout<MeshUniforms>.stride, index: 2)
+            // The blocks and the shadow map, for the surfaces' shadows and contact shade beneath it.
+            sceneEncoder.setFragmentBuffer(boxBuffer, offset: 0, index: 3)
+            sceneEncoder.setFragmentBytes(&grid, length: MemoryLayout<BoxGrid>.stride, index: 4)
+            if grid.dims.z != 0, let gridStarts, let gridItems {
+                sceneEncoder.setFragmentBuffer(gridStarts, offset: 0, index: 5)
+                sceneEncoder.setFragmentBuffer(gridItems, offset: 0, index: 6)
+            } else {
+                // Unread, but bound.
+                sceneEncoder.setFragmentBytes([UInt32](repeating: 0, count: 4), length: 16, index: 5)
+                sceneEncoder.setFragmentBytes([UInt32](repeating: 0, count: 4), length: 16, index: 6)
+            }
+            sceneEncoder.setFragmentBytes(&sunView, length: MemoryLayout<MeshUniforms>.stride, index: 7)
+            var blocks = UInt32(boxCount)
+            sceneEncoder.setFragmentBytes(&blocks, length: 4, index: 8)
+            sceneEncoder.setFragmentTexture(sunMap, index: 0)
             sceneEncoder.drawPrimitives(
                 type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: paintCount)
         }

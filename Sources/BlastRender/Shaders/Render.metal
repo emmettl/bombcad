@@ -1011,15 +1011,33 @@ vertex PaintOut paintVertex(uint vertexID [[vertex_id]],
 fragment float4 paintFragment(PaintOut in [[stage_in]],
                               const device float4 *patches [[buffer(0)]],
                               const device float *values [[buffer(1)]],
-                              constant MeshUniforms &u [[buffer(2)]]) {
+                              constant MeshUniforms &u [[buffer(2)]],
+                              const device BoxData *boxes [[buffer(3)]],
+                              constant BoxGrid &boxGrid [[buffer(4)]],
+                              const device uint *gridStarts [[buffer(5)]],
+                              const device uint *gridItems [[buffer(6)]],
+                              constant MeshUniforms &sunView [[buffer(7)]],
+                              constant uint &boxCount [[buffer(8)]],
+                              depth2d<float> shadowMap [[texture(0)]]) {
     const device float4 *patch = patches + 4 * in.patch;
     float t = paintValue(patch, values, in.uv);
 
-    // Shaded as the surface beneath is, without its shadows, and tinted as `fieldTint` tints it.
+    // Shaded as the surface beneath is, with its shadows and the ground's contact shade (since 24
+    // December 2026; before, without either, painted surfaces looked flatter than the field-tinted
+    // ones beside them), and tinted as `fieldTint` tints it.
     float3 normal = patch[3].xyz;
     bool ground = patch[3].w > 0.5f;
-    float light = ground ? 0.45f + 0.55f * max(u.sun.z, 0.0f)
-                         : skyFill(normal, u.sun.xyz) + 0.50f * max(dot(normal, u.sun.xyz), 0.0f);
+    float3 surface = patch[0].xyz + saturate(in.uv.x) * patch[1].xyz + saturate(in.uv.y) * patch[2].xyz;
+    int blocks = int(boxCount);
+    float sunReaches = occluded(surface + normal * 0.01f, u.sun.xyz, boxes, blocks, boxGrid, gridStarts, gridItems)
+        ? 0.0f : sunlit(surface, normal, sunView, shadowMap);
+    float light;
+    if (ground) {
+        light = (0.45f + 0.55f * max(u.sun.z, 0.0f)) * (0.62f + 0.38f * sunReaches)
+            * (1.0f - 0.35f * groundOcclusion(surface.xy, boxes, blocks, boxGrid, gridStarts, gridItems));
+    } else {
+        light = skyFill(normal, u.sun.xyz) + 0.50f * max(dot(normal, u.sun.xyz), 0.0f) * sunReaches;
+    }
     float3 base = ground ? float3(0.46f, 0.47f, 0.49f) : float3(0.80f, 0.79f, 0.76f);
     float dataLight = 0.78f + 0.22f * light;
     return float4(mix(base * light, glow(t) * dataLight, smoothstep(0.0f, 0.12f, t) * 0.92f), 1.0f);
