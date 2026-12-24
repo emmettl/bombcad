@@ -40,6 +40,9 @@ or seen. Nothing was looked at in the app or on a real screen.
   27 tests in 3 suites passed.
 - `python3 Scripts/check-doc-links.py`: passes. `python3 Scripts/release-notes.py check`: passes.
 - `swift format lint` on the changed Swift files: clean.
+- `QuarryRender.metal` parsed with clang as C++ for OpenCL against a stand-in Metal header (the
+  project's `metal-check.sh`): 68 errors on main's file, all from the stand-in, and the same 68 on
+  this one, so no new syntax or type errors. That is not a Metal compile.
 
 ## For the Mac
 
