@@ -193,6 +193,15 @@ public struct RenderSettings: Sendable, Hashable {
     /// The live blast wave (`LiveWave`) laid over the scene at its time, when shown; the field is
     /// handed over by `SceneRenderer.setLiveWave`.
     public var liveWave: LiveWaveDisplay?
+    /// Smooths the stair-stepped edges of the ray-traced blocks and the horizon (`smoothedScene` in
+    /// Render.metal) before the blast wave is laid over them. Smooth stretches of the colour scales
+    /// are left exactly as drawn.
+    public var smoothEdges = true
+    /// Draws the deforming structure, the freestanding objects and the blocks into a shadow map from
+    /// the sun, so that the structure casts its shadow on the ground, the blocks and itself, and the
+    /// blocks cast theirs on it (`sunlit` in Render.metal). Drawn only when there is a structure or
+    /// an object to cast it.
+    public var structureShadows = true
 
     public init() {}
 
@@ -347,6 +356,18 @@ public final class SceneRenderer {
     private let meshDepthState: MTLDepthStencilState
     /// Tested against what is drawn but not written, for glass.
     private let glassDepthState: MTLDepthStencilState
+    /// The shadow map's pass: depth alone, from the sun (`sunView`).
+    private let shadowStructurePipeline: MTLRenderPipelineState
+    private let shadowShellPipeline: MTLRenderPipelineState
+    private let shadowBeamPipeline: MTLRenderPipelineState
+    private let shadowFreestandingPipeline: MTLRenderPipelineState
+    private let shadowBlockPipeline: MTLRenderPipelineState
+    /// The shadow map, made when first needed, and a texel bound in its place on frames without one,
+    /// which the shaders never read (`sunView.sun.w` 0).
+    private var shadowMap: MTLTexture?
+    private let noShadowMap: MTLTexture
+    /// The side of the shadow map, texels (Render.metal's `shadowMapSize`).
+    static let shadowMapSize = 2048
     private let boxBuffer: MTLBuffer
     /// The blocks in columns (Render.metal's `BoxGrid`): each column's first entry in `gridItems`.
     private var grid = BoxGrid(frame: .zero, dims: .zero)
@@ -429,6 +450,28 @@ public final class SceneRenderer {
         sceneDepthState = try depthState(.always)
         meshDepthState = try depthState(.less)
         glassDepthState = try depthState(.less, writes: false)
+
+        func depthOnly(vertex: String) throws -> MTLRenderPipelineState {
+            let descriptor = MTLRenderPipelineDescriptor()
+            descriptor.vertexFunction = library.makeFunction(name: vertex)
+            descriptor.fragmentFunction = nil
+            descriptor.colorAttachments[0].pixelFormat = .invalid
+            descriptor.depthAttachmentPixelFormat = Self.depthFormat
+            return try device.makeRenderPipelineState(descriptor: descriptor)
+        }
+        shadowStructurePipeline = try depthOnly(vertex: "structureVertex")
+        shadowShellPipeline = try depthOnly(vertex: "shellVertex")
+        shadowBeamPipeline = try depthOnly(vertex: "beamVertex")
+        shadowFreestandingPipeline = try depthOnly(vertex: "freestandingVertex")
+        shadowBlockPipeline = try depthOnly(vertex: "blockShadowVertex")
+        let placeholder = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: Self.depthFormat, width: 1, height: 1, mipmapped: false)
+        placeholder.usage = [.renderTarget, .shaderRead]
+        placeholder.storageMode = .private
+        guard let noShadow = device.makeTexture(descriptor: placeholder) else {
+            throw BlastError.allocationFailed("shadow map")
+        }
+        noShadowMap = noShadow
 
         let vectorStride = MemoryLayout<SIMD4<Float>>.stride
         guard
@@ -797,11 +840,29 @@ public final class SceneRenderer {
             charge: SIMD4(
                 settings.chargeAt ?? scenario.charge.position, settings.chargeMarkerOutlined ? 1 : 0),
             sun: sun,
-            clip: SIMD4(Self.nearPlane, Self.farPlane, 0, 0),
+            clip: SIMD4(Self.nearPlane, Self.farPlane, settings.smoothEdges ? 1 : 0, 0),
             highlightLow: SIMD4(settings.highlight?.min ?? .zero, settings.highlight == nil ? 0 : 1),
             highlightHigh: SIMD4(settings.highlight?.max ?? .zero, 0),
             craters: Self.craterSlots(settings.craters).craters, lips: Self.craterSlots(settings.craters).lips
         )
+
+        // Pass 0: the shadow map, from the sun, when a structure or an object is there to cast one.
+        var sunView = MeshUniforms(
+            eye: .zero, right: .zero, up: .zero, forward: .zero, projection: .zero, lattice: .zero,
+            dims: .zero,
+            sun: .zero)
+        var sunMap = noShadowMap
+        let casters =
+            freestandingCount > 0
+            || bodies.contains {
+                ($0.solids?.elementCount ?? 0) > 0
+                    || ($0.shells.map { $0.elementCount + $0.beamCount } ?? 0) > 0
+            }
+        if settings.structureShadows, casters, let map = shadowTarget() {
+            sunView = Self.sunView(towards: SIMD3(sun.x, sun.y, sun.z), domain: scenario.domainSize)
+            encodeShadows(into: commandBuffer, map: map, view: sunView)
+            sunMap = map
+        }
 
         // Pass 1: ground, blocks and markers, then the structure's mesh, sharing a depth buffer.
         let scenePass = MTLRenderPassDescriptor()
@@ -828,7 +889,14 @@ public final class SceneRenderer {
             sceneEncoder.setFragmentBytes([UInt32](repeating: 0, count: 4), length: 16, index: 5)
         }
         sceneEncoder.setFragmentTexture(field, index: 0)
+        sceneEncoder.setFragmentBytes(&sunView, length: MemoryLayout<MeshUniforms>.stride, index: 6)
+        sceneEncoder.setFragmentTexture(sunMap, index: 1)
         sceneEncoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        // The structure's and the objects' shading reads the shadow map too (`sunlit`).
+        func bindShadowForMesh() {
+            sceneEncoder.setFragmentBytes(&sunView, length: MemoryLayout<MeshUniforms>.stride, index: 1)
+            sceneEncoder.setFragmentTexture(sunMap, index: 0)
+        }
 
         if var terrain = terrainMesh, let terrainHeights {
             var mesh = MeshUniforms(
@@ -850,6 +918,8 @@ public final class SceneRenderer {
             sceneEncoder.setFragmentBytes(&uniforms, length: MemoryLayout<RenderUniforms>.stride, index: 0)
             sceneEncoder.setFragmentBytes(&terrain, length: MemoryLayout<TerrainMesh>.stride, index: 1)
             sceneEncoder.setFragmentTexture(field, index: 0)
+            sceneEncoder.setFragmentBytes(&sunView, length: MemoryLayout<MeshUniforms>.stride, index: 4)
+            sceneEncoder.setFragmentTexture(sunMap, index: 1)
             if groundPaint != nil, let paintPatches, let paintValues {
                 sceneEncoder.setFragmentBuffer(paintPatches, offset: 0, index: 2)
                 sceneEncoder.setFragmentBuffer(paintValues, offset: 0, index: 3)
@@ -894,6 +964,7 @@ public final class SceneRenderer {
                 Self.setPalette(structure.palette, on: sceneEncoder)
                 sceneEncoder.setVertexBytes(&indexed, length: 4, index: 8)
                 sceneEncoder.setFragmentBytes(&mesh, length: MemoryLayout<MeshUniforms>.stride, index: 0)
+                bindShadowForMesh()
                 sceneEncoder.drawPrimitives(
                     type: .triangle, vertexStart: 0, vertexCount: 36, instanceCount: structure.elementCount)
             }
@@ -913,6 +984,7 @@ public final class SceneRenderer {
                 sceneEncoder.setVertexBytes(&mesh, length: MemoryLayout<MeshUniforms>.stride, index: 4)
                 sceneEncoder.setVertexBuffer(shells.reference, offset: 0, index: 5)
                 sceneEncoder.setFragmentBytes(&mesh, length: MemoryLayout<MeshUniforms>.stride, index: 0)
+                bindShadowForMesh()
                 Self.setPalette(shells.palette, on: sceneEncoder, index: 8)
                 // Glass is drawn last, over everything opaque (below).
                 var transparent = shells.transparentMaterials
@@ -946,6 +1018,7 @@ public final class SceneRenderer {
             sceneEncoder.setVertexBuffer(freestandingBuffer, offset: 0, index: 0)
             sceneEncoder.setVertexBytes(&mesh, length: MemoryLayout<MeshUniforms>.stride, index: 1)
             sceneEncoder.setFragmentBytes(&mesh, length: MemoryLayout<MeshUniforms>.stride, index: 0)
+            bindShadowForMesh()
             sceneEncoder.drawPrimitives(
                 type: .triangle, vertexStart: 0, vertexCount: 36, instanceCount: freestandingCount)
         }
@@ -965,6 +1038,21 @@ public final class SceneRenderer {
             sceneEncoder.setFragmentBuffer(paintPatches, offset: 0, index: 0)
             sceneEncoder.setFragmentBuffer(paintValues, offset: 0, index: 1)
             sceneEncoder.setFragmentBytes(&mesh, length: MemoryLayout<MeshUniforms>.stride, index: 2)
+            // The blocks and the shadow map, for the surfaces' shadows and contact shade beneath it.
+            sceneEncoder.setFragmentBuffer(boxBuffer, offset: 0, index: 3)
+            sceneEncoder.setFragmentBytes(&grid, length: MemoryLayout<BoxGrid>.stride, index: 4)
+            if grid.dims.z != 0, let gridStarts, let gridItems {
+                sceneEncoder.setFragmentBuffer(gridStarts, offset: 0, index: 5)
+                sceneEncoder.setFragmentBuffer(gridItems, offset: 0, index: 6)
+            } else {
+                // Unread, but bound.
+                sceneEncoder.setFragmentBytes([UInt32](repeating: 0, count: 4), length: 16, index: 5)
+                sceneEncoder.setFragmentBytes([UInt32](repeating: 0, count: 4), length: 16, index: 6)
+            }
+            sceneEncoder.setFragmentBytes(&sunView, length: MemoryLayout<MeshUniforms>.stride, index: 7)
+            var blocks = UInt32(boxCount)
+            sceneEncoder.setFragmentBytes(&blocks, length: 4, index: 8)
+            sceneEncoder.setFragmentTexture(sunMap, index: 0)
             sceneEncoder.drawPrimitives(
                 type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: paintCount)
         }
@@ -1052,6 +1140,129 @@ public final class SceneRenderer {
             encoder.setFragmentTexture(depthTarget, index: 0)
             encoder.setFragmentTexture(liveWaveTexture, index: 1)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
+        encoder.endEncoding()
+    }
+
+    /// The sun's view for the shadow map: looking along its rays, square, and wide and deep enough to
+    /// take in the whole domain, from the ground to its top (Render.metal's `projectMesh`, `sun.w` 1).
+    private static func sunView(towards sun: SIMD3<Float>, domain: SIMD3<Float>) -> MeshUniforms {
+        let forward = -simd_normalize(sun)
+        let right = simd_normalize(simd_cross(forward, SIMD3(0, 0, 1)))
+        let up = simd_cross(right, forward)
+        let centre = domain / 2
+        var half: Float = 1
+        var deep: Float = 1
+        for corner in 0..<8 {
+            let point = SIMD3<Float>(
+                corner & 1 == 0 ? 0 : domain.x, corner & 2 == 0 ? 0 : domain.y, corner & 4 == 0 ? 0 : domain.z
+            )
+            let offset = point - centre
+            half = max(half, abs(simd_dot(offset, right)), abs(simd_dot(offset, up)))
+            deep = max(deep, abs(simd_dot(offset, forward)))
+        }
+        // A metre's margin each way, so that nothing in the domain lies on the map's edge or its
+        // depth's ends.
+        half += 1
+        deep += 1
+        return MeshUniforms(
+            eye: SIMD4(centre - forward * deep, 1), right: SIMD4(right, 0), up: SIMD4(up, 0),
+            forward: SIMD4(forward, 0), projection: SIMD4(1 / half, 1 / half, 0, 2 * deep), lattice: .zero,
+            dims: .zero, sun: SIMD4(simd_normalize(sun), 1))
+    }
+
+    /// The shadow map, made the first time a frame needs one.
+    private func shadowTarget() -> MTLTexture? {
+        if let shadowMap { return shadowMap }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: Self.depthFormat, width: Self.shadowMapSize, height: Self.shadowMapSize,
+            mipmapped: false)
+        descriptor.usage = [.renderTarget, .shaderRead]
+        descriptor.storageMode = .private
+        shadowMap = device.makeTexture(descriptor: descriptor)
+        return shadowMap
+    }
+
+    /// Draws the structure, the freestanding objects and the blocks into `map` from the sun: the
+    /// same vertex shaders as the frame's own pass, depth alone. Glass casts none.
+    private func encodeShadows(into commandBuffer: MTLCommandBuffer, map: MTLTexture, view: MeshUniforms) {
+        let pass = MTLRenderPassDescriptor()
+        pass.depthAttachment.texture = map
+        pass.depthAttachment.loadAction = .clear
+        pass.depthAttachment.clearDepth = 1
+        pass.depthAttachment.storeAction = .store
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
+        encoder.setDepthStencilState(meshDepthState)
+        encoder.setCullMode(.none)
+        // Against shadow acne on surfaces the sun grazes; the shaders offset their look-ups as well.
+        encoder.setDepthBias(0, slopeScale: 2, clamp: 0.01)
+        for body in bodies {
+            if let structure = body.solids, structure.elementCount > 0 {
+                var mesh = view
+                mesh.lattice = SIMD4(structure.origin, structure.elementSize)
+                mesh.dims = SIMD4(
+                    Float(structure.ex), Float(structure.ey), Float(structure.ez),
+                    Float(structure.stateStride / 4))
+                encoder.setRenderPipelineState(shadowStructurePipeline)
+                encoder.setVertexBuffer(structure.instances, offset: 0, index: 0)
+                encoder.setVertexBuffer(structure.nodes, offset: 0, index: 1)
+                encoder.setVertexBuffer(structure.flags, offset: 0, index: 2)
+                encoder.setVertexBuffer(structure.states, offset: 0, index: 3)
+                encoder.setVertexBytes(&mesh, length: MemoryLayout<MeshUniforms>.stride, index: 4)
+                encoder.setVertexBuffer(structure.nodeMap, offset: 0, index: 5)
+                var indexed: UInt32 = structure.materialIndex == nil ? 0 : 1
+                if let materialIndex = structure.materialIndex {
+                    encoder.setVertexBuffer(materialIndex, offset: 0, index: 6)
+                } else {
+                    encoder.setVertexBytes([UInt32](repeating: 0, count: 4), length: 16, index: 6)
+                }
+                Self.setPalette(structure.palette, on: encoder)
+                encoder.setVertexBytes(&indexed, length: 4, index: 8)
+                encoder.drawPrimitives(
+                    type: .triangle, vertexStart: 0, vertexCount: 36, instanceCount: structure.elementCount)
+            }
+            if let shells = body.shells, shells.elementCount + shells.beamCount > 0 {
+                var mesh = view
+                encoder.setVertexBuffer(shells.nodes, offset: 0, index: 1)
+                encoder.setVertexBytes(&mesh, length: MemoryLayout<MeshUniforms>.stride, index: 4)
+                encoder.setVertexBuffer(shells.reference, offset: 0, index: 5)
+                Self.setPalette(shells.palette, on: encoder, index: 8)
+                if shells.elementCount > 0 {
+                    var transparent = shells.transparentMaterials
+                    // All of them where there is no glass; all but the glass where there is.
+                    var draw: UInt32 = transparent == 0 ? 0 : 1
+                    encoder.setRenderPipelineState(shadowShellPipeline)
+                    encoder.setVertexBuffer(shells.elements, offset: 0, index: 0)
+                    encoder.setVertexBuffer(shells.flags, offset: 0, index: 2)
+                    encoder.setVertexBuffer(shells.damage, offset: 0, index: 3)
+                    encoder.setVertexBytes(&transparent, length: 4, index: 6)
+                    encoder.setVertexBytes(&draw, length: 4, index: 7)
+                    encoder.drawPrimitives(
+                        type: .triangle, vertexStart: 0, vertexCount: 36, instanceCount: shells.elementCount)
+                }
+                if shells.beamCount > 0 {
+                    encoder.setRenderPipelineState(shadowBeamPipeline)
+                    encoder.setVertexBuffer(shells.beams, offset: 0, index: 0)
+                    encoder.setVertexBuffer(shells.beamFlags, offset: 0, index: 2)
+                    encoder.setVertexBuffer(shells.beamDamage, offset: 0, index: 3)
+                    encoder.drawPrimitives(
+                        type: .triangle, vertexStart: 0, vertexCount: 36, instanceCount: shells.beamCount)
+                }
+            }
+        }
+        var mesh = view
+        if freestandingCount > 0, let freestandingBuffer {
+            encoder.setRenderPipelineState(shadowFreestandingPipeline)
+            encoder.setVertexBuffer(freestandingBuffer, offset: 0, index: 0)
+            encoder.setVertexBytes(&mesh, length: MemoryLayout<MeshUniforms>.stride, index: 1)
+            encoder.drawPrimitives(
+                type: .triangle, vertexStart: 0, vertexCount: 36, instanceCount: freestandingCount)
+        }
+        if boxCount > 0 {
+            encoder.setRenderPipelineState(shadowBlockPipeline)
+            encoder.setVertexBuffer(boxBuffer, offset: 0, index: 0)
+            encoder.setVertexBytes(&mesh, length: MemoryLayout<MeshUniforms>.stride, index: 1)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 36, instanceCount: boxCount)
         }
         encoder.endEncoding()
     }

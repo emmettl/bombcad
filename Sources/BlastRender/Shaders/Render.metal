@@ -16,7 +16,7 @@ struct RenderUniforms {
     float4 counts;     // x = boxes, y = gauges, z = charge marker radius (0 hides it), w = volume scale max
     float4 charge;     // xyz = position, w = 1 for the explorer's outlined marker
     float4 sun;        // xyz = direction towards the light
-    float4 clip;       // x = near plane, y = far plane
+    float4 clip;       // x = near plane, y = far plane, z = 1 to smooth the scene's edges
     float4 highlightLow;   // xyz = low corner of the box to outline, w = 1 to draw it
     float4 highlightHigh;  // xyz = its high corner
     float4 craters[4];     // xy = centre, z = apparent radius, w = depth
@@ -88,8 +88,51 @@ struct MeshUniforms {
     float4 projection;  // x, y = focal scales, z = near, w = far
     float4 lattice;     // xyz = origin, w = element size
     float4 dims;        // xyz = lattice cells, w = floats of state per element
-    float4 sun;
+    float4 sun;         // xyz = towards the light; w = 1 for the sun's own view (`sunView`)
 };
+
+// A world point in clip space: through the eye's perspective, or, for the sun's view that draws the
+// shadow map (`sun.w` 1), straight along the sun's rays: an orthographic view with `projection`'s
+// x and y the reciprocals of its half-width and half-height and depth from 0 at the eye to 1 at `w`.
+static inline float4 projectMesh(float3 world, constant MeshUniforms &u) {
+    float3 relative = world - u.eye.xyz;
+    float3 view = float3(dot(relative, u.right.xyz), dot(relative, u.up.xyz), dot(relative, u.forward.xyz));
+    if (u.sun.w > 0.5f) {
+        return float4(view.x * u.projection.x, view.y * u.projection.y, view.z / u.projection.w, 1.0f);
+    }
+    float near = u.projection.z;
+    float far = u.projection.w;
+    return float4(view.x * u.projection.x, view.y * u.projection.y, far / (far - near) * (view.z - near), view.z);
+}
+
+// The side of the shadow map, texels (`SceneRenderer.shadowMapSize`).
+constant float shadowMapSize = 2048.0f;
+
+// How much of the sun reaches `world`, from 0 in shadow to 1, by the shadow map that the deforming
+// structure, the freestanding objects and the blocks were drawn into from the sun (`sunView`), so that
+// a structure casts a shadow and receives one. Four filtered taps soften the edge over about two
+// texels. 1 everywhere when the frame drew no map (`sunView.sun.w` 0) and outside the map. The point
+// is moved off its surface along `normal` by a texel and a half against self-shadowing.
+static inline float sunlit(float3 world, float3 normal, constant MeshUniforms &s, depth2d<float> map) {
+    if (s.sun.w < 0.5f) {
+        return 1.0f;
+    }
+    float texelWorld = 2.0f / (s.projection.x * shadowMapSize);
+    float4 c = projectMesh(world + normal * (1.5f * texelWorld), s);
+    float2 uv = float2(0.5f + 0.5f * c.x, 0.5f - 0.5f * c.y);
+    if (any(uv < float2(0.0f)) || any(uv > float2(1.0f)) || c.z >= 1.0f) {
+        return 1.0f;
+    }
+    constexpr sampler compare(filter::linear, address::clamp_to_edge, compare_func::less_equal);
+    float reference = c.z - 1.5f * texelWorld / s.projection.w;
+    float texel = 1.0f / shadowMapSize;
+    float lit = 0.0f;
+    lit += map.sample_compare(compare, uv + float2(-0.5f, -0.5f) * texel, reference);
+    lit += map.sample_compare(compare, uv + float2(0.5f, -0.5f) * texel, reference);
+    lit += map.sample_compare(compare, uv + float2(-0.5f, 0.5f) * texel, reference);
+    lit += map.sample_compare(compare, uv + float2(0.5f, 0.5f) * texel, reference);
+    return 0.25f * lit;
+}
 
 // Matches `StructureNode` in Structure.metal.
 struct MeshNode {
@@ -130,6 +173,45 @@ static inline float3 heat(float t) {
 // Maps a value onto [0, 1] logarithmically: `scaleMax` -> 1, `decades` below it -> 0.
 static inline float logScale(float value, float scaleMax, float decades) {
     return clamp(1.0f + log10(max(value, 1e-12f) / scaleMax) / decades, 0.0f, 1.0f);
+}
+
+// The sky at the horizon, where the far ground's haze meets it (`skyColour`, `hazed`).
+constant float3 horizonSky = float3(0.62f, 0.70f, 0.80f);
+
+// The sky along `direction`: pale at the horizon, deeper blue overhead, as before 24 December
+// 2026, with a soft glow about the sun and its disc, so a view that takes in the sky has a light in
+// it that the scene's shading agrees with.
+static inline float3 skyColour(float3 direction, float3 sun) {
+    float3 colour = mix(horizonSky, float3(0.22f, 0.36f, 0.62f), clamp(direction.z * 1.6f, 0.0f, 1.0f));
+    float towards = max(dot(direction, sun), 0.0f);
+    colour += float3(1.00f, 0.90f, 0.72f) * (0.22f * pow(towards, 12.0f) + smoothstep(0.9993f, 0.9997f, towards));
+    return colour;
+}
+
+// The far ground faded into the horizon's sky with distance `t` in metres, so that the ground
+// plane outside the domain meets the sky without a hard line and its grid's lines do not crowd
+// into a bright band there. Half gone at about 2 km.
+static inline float3 hazed(float3 colour, float t) {
+    return mix(colour, horizonSky, 1.0f - exp(-t / 3000.0f));
+}
+
+// How much of a 10 m grid line's contrast to keep where a cell spans `cellsPerPixel` of a pixel:
+// all of it where the cells are tens of pixels across, none where they are under three, past which
+// the lines alias into a moiré and, averaged, lighten the whole ground.
+static inline float gridFade(float2 cellsPerPixel) {
+    return 1.0f - smoothstep(0.12f, 0.35f, max(cellsPerPixel.x, cellsPerPixel.y));
+}
+
+// The sky's light on a surface, besides the sun's: 0.50 everywhere, as before, but a little more
+// (up to 0.06) on faces turned one way across the sun's bearing and less on those turned the other,
+// so the two sides of a block that the sun does not reach no longer read as the same flat grey.
+static inline float skyFill(float3 normal, float3 sun) {
+    float2 across = float2(-sun.y, sun.x);
+    float length2 = dot(across, across);
+    if (length2 < 1e-6f) {
+        return 0.50f;
+    }
+    return 0.50f + 0.06f * dot(normal.xy, across * rsqrt(length2));
 }
 
 static inline bool hitBox(float3 origin, float3 inverseDirection, float3 low, float3 high,
@@ -266,6 +348,55 @@ static inline bool occluded(float3 origin, float3 direction, const device BoxDat
     return false;
 }
 
+// The farthest from a block's foot that its contact shade reaches, m (`groundOcclusion`).
+constant float contactReach = 3.0f;
+
+// How much the sky is hidden from a point on the ground by the blocks standing on it, from 0 in the
+// open to 1 at a wall's foot: a contact shade that fades over half the block's height, at most
+// `contactReach`, so the blocks sit on the ground rather than float over it. Illustrative, not a
+// calculation of the sky's view. Through the grid, only the columns within reach are searched,
+// which find every block a loop over them all would, so the two draw alike.
+static inline float groundOcclusion(float2 p, const device BoxData *boxes, int boxCount, constant BoxGrid &g,
+                                    const device uint *starts, const device uint *items) {
+    float occlusion = 0.0f;
+    if (g.dims.z != 0) {
+        float width = g.frame.z;
+        int2 columns = int2(g.dims.xy);
+        float2 far = g.frame.xy + float2(columns) * width;
+        if (any(p < g.frame.xy - contactReach) || any(p > far + contactReach)) {
+            return 0.0f;
+        }
+        int2 first = clamp(int2(floor((p - contactReach - g.frame.xy) / width)), int2(0), columns - 1);
+        int2 last = clamp(int2(floor((p + contactReach - g.frame.xy) / width)), int2(0), columns - 1);
+        for (int j = first.y; j <= last.y; ++j) {
+            for (int i = first.x; i <= last.x; ++i) {
+                uint begin = starts[i + columns.x * j];
+                uint end = starts[i + columns.x * j + 1];
+                for (uint e = begin; e < end; ++e) {
+                    BoxData box = boxes[items[e]];
+                    if (box.low.z > 0.05f) {
+                        continue;
+                    }
+                    float reach = clamp(0.5f * box.high.z, 0.3f, contactReach);
+                    float2 outside = max(max(box.low.xy - p, p - box.high.xy), float2(0.0f));
+                    occlusion = max(occlusion, 1.0f - smoothstep(0.0f, reach, length(outside)));
+                }
+            }
+        }
+        return occlusion;
+    }
+    for (int n = 0; n < boxCount; ++n) {
+        BoxData box = boxes[n];
+        if (box.low.z > 0.05f) {
+            continue;
+        }
+        float reach = clamp(0.5f * box.high.z, 0.3f, contactReach);
+        float2 outside = max(max(box.low.xy - p, p - box.high.xy), float2(0.0f));
+        occlusion = max(occlusion, 1.0f - smoothstep(0.0f, reach, length(outside)));
+    }
+    return occlusion;
+}
+
 // Colour of a lit surface point, tinted by the field channel the display mode selects.
 // The tint is only lightly shaded so that shadows do not distort the data.
 static inline float3 fieldTint(float3 base, float light, float4 field, constant RenderUniforms &u) {
@@ -303,7 +434,9 @@ fragment SceneOut sceneFragment(VertexOut in [[stage_in]],
                                 constant BoxGrid &boxGrid [[buffer(3)]],
                                 const device uint *gridStarts [[buffer(4)]],
                                 const device uint *gridItems [[buffer(5)]],
-                                texture3d<float> field [[texture(0)]]) {
+                                constant MeshUniforms &sunView [[buffer(6)]],
+                                texture3d<float> field [[texture(0)]],
+                                depth2d<float> shadowMap [[texture(1)]]) {
     constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
 
     float3 origin = u.eye.xyz;
@@ -316,8 +449,7 @@ fragment SceneOut sceneFragment(VertexOut in [[stage_in]],
     int gaugeCount = int(u.counts.y);
 
     // Background sky.
-    float3 colour = mix(float3(0.62f, 0.70f, 0.80f), float3(0.22f, 0.36f, 0.62f),
-                        clamp(direction.z * 1.6f, 0.0f, 1.0f));
+    float3 colour = skyColour(direction, sun);
     float nearest = 1.0e9f;
 
     // Ground plane z = 0.
@@ -328,22 +460,29 @@ fragment SceneOut sceneFragment(VertexOut in [[stage_in]],
             float3 p = origin + t * direction;
             bool inside = p.x >= 0.0f && p.y >= 0.0f && p.x <= domain.x && p.y <= domain.y;
             float3 base = inside ? float3(0.46f, 0.47f, 0.49f) : float3(0.33f, 0.34f, 0.36f);
-            // 10 m grid, antialiased with screen-space derivatives.
+            // 10 m grid, antialiased with screen-space derivatives, and faded out where it would
+            // crowd into a moiré towards the horizon.
             float2 cell = p.xy / 10.0f;
-            float2 line = abs(fract(cell - 0.5f) - 0.5f) / max(fwidth(cell), 1e-5f);
-            float grid = 1.0f - clamp(min(line.x, line.y), 0.0f, 1.0f);
+            float2 cellsPerPixel = fwidth(cell);
+            float2 line = abs(fract(cell - 0.5f) - 0.5f) / max(cellsPerPixel, 1e-5f);
+            float grid = (1.0f - clamp(min(line.x, line.y), 0.0f, 1.0f)) * gridFade(cellsPerPixel);
             base = mix(base, base * 1.3f, grid * (inside ? 0.6f : 0.3f));
             float light = 0.45f + 0.55f * max(sun.z, 0.0f);
             float crater = inside ? shadeCrater(p.xy, u, base, light) : 0.0f;
-            if (occluded(p + float3(0.0f, 0.0f, 0.01f), sun, boxes, boxCount, boxGrid, gridStarts, gridItems)) {
-                light *= 0.62f;
-            }
+            // In the blocks' shadow, by a ray, or the structure's, by the shadow map.
+            float sunReaches = occluded(p + float3(0.0f, 0.0f, 0.01f), sun, boxes, boxCount, boxGrid, gridStarts, gridItems)
+                ? 0.0f : sunlit(p, float3(0.0f, 0.0f, 1.0f), sunView, shadowMap);
+            light *= 0.62f + 0.38f * sunReaches;
+            // The blocks' contact shade at their feet (`groundOcclusion`).
+            light *= 1.0f - 0.35f * groundOcclusion(p.xy, boxes, boxCount, boxGrid, gridStarts, gridItems);
             colour = base * light;
             if (inside) {
                 float3 uvw = float3(p.xy, 0.5f * cellSize) / domain;
                 colour = fieldTint(base, light, field.sample(linearSampler, uvw), u);
                 // The crater's earth over the paint, so that it reads once the run has left it.
                 colour = mix(colour, base * light, 0.7f * crater);
+            } else {
+                colour = hazed(colour, t);
             }
         }
     }
@@ -374,9 +513,24 @@ fragment SceneOut sceneFragment(VertexOut in [[stage_in]],
         if (diffuse > 0.0f && occluded(p + normal * 0.01f, sun, boxes, boxCount, boxGrid, gridStarts, gridItems)) {
             diffuse = 0.0f;
         }
+        if (diffuse > 0.0f) {
+            diffuse *= sunlit(p, normal, sunView, shadowMap);
+        }
         // Faint storey lines give the blocks a sense of scale.
-        float storey = normal.z == 0.0f ? smoothstep(0.42f, 0.5f, abs(fract(p.z / 3.0f) - 0.5f)) : 0.0f;
-        float light = (0.50f + 0.50f * diffuse) * (1.0f - 0.10f * storey);
+        // They fade out where storeys are under a few pixels apart, where they would alias.
+        float storeys = p.z / 3.0f;
+        float storey = normal.z == 0.0f
+            ? smoothstep(0.42f, 0.5f, abs(fract(storeys) - 0.5f)) * (1.0f - smoothstep(0.12f, 0.35f, fwidth(storeys)))
+            : 0.0f;
+        // A wall darkens a little towards its foot where it stands on the ground, as the ground
+        // darkens towards it (`groundOcclusion`): over its lowest metre and a half, or half its
+        // height if less.
+        float foot = 0.0f;
+        if (normal.z == 0.0f && boxes[n].low.z <= 0.05f) {
+            float reach = clamp(0.5f * boxes[n].high.z, 0.3f, 1.5f);
+            foot = 1.0f - smoothstep(0.0f, reach, p.z - boxes[n].low.z);
+        }
+        float light = (skyFill(normal, sun) + 0.50f * diffuse) * (1.0f - 0.10f * storey) * (1.0f - 0.25f * foot);
         // An envelope's one-way damage, when judged: none, glass broken alone, then moderate,
         // heavy, hazardous and failed.
         // EnvelopeDamageColour.palette; a test keeps the two the same.
@@ -475,7 +629,7 @@ struct MeshOut {
     float4 position [[position]];
     float3 world;
     float damage [[flat]];
-    // The element's material: linear RGB under full light, and in w its highlight's strength
+    // The element's material: display RGB under full light, and in w its highlight's strength
     // (`MaterialAppearance`).
     float4 appearance [[flat]];
 };
@@ -552,12 +706,7 @@ vertex MeshOut structureVertex(uint vertexID [[vertex_id]],
         return out;
     }
 
-    float3 relative = world - u.eye.xyz;
-    float3 view = float3(dot(relative, u.right.xyz), dot(relative, u.up.xyz), dot(relative, u.forward.xyz));
-    float near = u.projection.z;
-    float far = u.projection.w;
-    out.position = float4(view.x * u.projection.x, view.y * u.projection.y,
-                          far / (far - near) * (view.z - near), view.z);
+    out.position = projectMesh(world, u);
     out.world = world;
     return out;
 }
@@ -656,12 +805,7 @@ vertex MeshOut shellVertex(uint vertexID [[vertex_id]],
         world = centre + offset * size;
         out.damage = 2.0f;
     }
-    float3 relative = world - u.eye.xyz;
-    float3 view = float3(dot(relative, u.right.xyz), dot(relative, u.up.xyz), dot(relative, u.forward.xyz));
-    float near = u.projection.z;
-    float far = u.projection.w;
-    out.position = float4(view.x * u.projection.x, view.y * u.projection.y,
-                          far / (far - near) * (view.z - near), view.z);
+    out.position = projectMesh(world, u);
     out.world = world;
     return out;
 }
@@ -722,12 +866,7 @@ vertex MeshOut beamVertex(uint vertexID [[vertex_id]],
     float3 world = reference[beam.node[end]].xyz + float3(node.displacement) + s2 * beam.width * d2
         + s3 * beam.depth * d3;
     out.damage = damage[instanceID];
-    float3 relative = world - u.eye.xyz;
-    float3 view = float3(dot(relative, u.right.xyz), dot(relative, u.up.xyz), dot(relative, u.forward.xyz));
-    float near = u.projection.z;
-    float far = u.projection.w;
-    out.position = float4(view.x * u.projection.x, view.y * u.projection.y,
-                          far / (far - near) * (view.z - near), view.z);
+    out.position = projectMesh(world, u);
     out.world = world;
     return out;
 }
@@ -872,14 +1011,33 @@ vertex PaintOut paintVertex(uint vertexID [[vertex_id]],
 fragment float4 paintFragment(PaintOut in [[stage_in]],
                               const device float4 *patches [[buffer(0)]],
                               const device float *values [[buffer(1)]],
-                              constant MeshUniforms &u [[buffer(2)]]) {
+                              constant MeshUniforms &u [[buffer(2)]],
+                              const device BoxData *boxes [[buffer(3)]],
+                              constant BoxGrid &boxGrid [[buffer(4)]],
+                              const device uint *gridStarts [[buffer(5)]],
+                              const device uint *gridItems [[buffer(6)]],
+                              constant MeshUniforms &sunView [[buffer(7)]],
+                              constant uint &boxCount [[buffer(8)]],
+                              depth2d<float> shadowMap [[texture(0)]]) {
     const device float4 *patch = patches + 4 * in.patch;
     float t = paintValue(patch, values, in.uv);
 
-    // Shaded as the surface beneath is, without its shadows, and tinted as `fieldTint` tints it.
+    // Shaded as the surface beneath is, with its shadows and the ground's contact shade (since 24
+    // December 2026; before, without either, painted surfaces looked flatter than the field-tinted
+    // ones beside them), and tinted as `fieldTint` tints it.
     float3 normal = patch[3].xyz;
     bool ground = patch[3].w > 0.5f;
-    float light = ground ? 0.45f + 0.55f * max(u.sun.z, 0.0f) : 0.50f + 0.50f * max(dot(normal, u.sun.xyz), 0.0f);
+    float3 surface = patch[0].xyz + saturate(in.uv.x) * patch[1].xyz + saturate(in.uv.y) * patch[2].xyz;
+    int blocks = int(boxCount);
+    float sunReaches = occluded(surface + normal * 0.01f, u.sun.xyz, boxes, blocks, boxGrid, gridStarts, gridItems)
+        ? 0.0f : sunlit(surface, normal, sunView, shadowMap);
+    float light;
+    if (ground) {
+        light = (0.45f + 0.55f * max(u.sun.z, 0.0f)) * (0.62f + 0.38f * sunReaches)
+            * (1.0f - 0.35f * groundOcclusion(surface.xy, boxes, blocks, boxGrid, gridStarts, gridItems));
+    } else {
+        light = skyFill(normal, u.sun.xyz) + 0.50f * max(dot(normal, u.sun.xyz), 0.0f) * sunReaches;
+    }
     float3 base = ground ? float3(0.46f, 0.47f, 0.49f) : float3(0.80f, 0.79f, 0.76f);
     float dataLight = 0.78f + 0.22f * light;
     return float4(mix(base * light, glow(t) * dataLight, smoothstep(0.0f, 0.12f, t) * 0.92f), 1.0f);
@@ -916,7 +1074,16 @@ vertex LineOut lineVertex(uint vertexID [[vertex_id]],
     float4 ca = projectPoint(a.xyz, u);
     float4 cb = projectPoint(b, u);
     LineOut out;
-    // Drawn only where both ends are in front of the eye.
+    // Hidden where both ends are behind the near plane; where one is, cut back to just in front of
+    // it, so that a long line (a stand-off line, the cloud's track) stays drawn as the eye moves in
+    // among the scene rather than vanishing whole. A clip-space point is affine in the world point,
+    // so the cut is a blend of the two ends.
+    float inFront = 1.001f * near;
+    if (ca.w < inFront && cb.w > inFront) {
+        ca = mix(ca, cb, (inFront - ca.w) / (cb.w - ca.w));
+    } else if (cb.w < inFront && ca.w > inFront) {
+        cb = mix(cb, ca, (inFront - cb.w) / (ca.w - cb.w));
+    }
     if (ca.w < near || cb.w < near) {
         out.position = float4(0.0f, 0.0f, 2.0f, 1.0f);
         return out;
@@ -1010,7 +1177,9 @@ fragment float4 terrainFragment(TerrainOut in [[stage_in]],
                                 constant TerrainMesh &t [[buffer(1)]],
                                 const device float4 *patches [[buffer(2)]],
                                 const device float *values [[buffer(3)]],
-                                texture3d<float> field [[texture(0)]]) {
+                                constant MeshUniforms &sunView [[buffer(4)]],
+                                texture3d<float> field [[texture(0)]],
+                                depth2d<float> shadowMap [[texture(1)]]) {
     constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
     float3 domain = u.domain.xyz;
     float3 p = in.world;
@@ -1019,10 +1188,13 @@ fragment float4 terrainFragment(TerrainOut in [[stage_in]],
     float3 base = inside ? float3(0.53f, 0.47f, 0.38f) : float3(0.38f, 0.34f, 0.28f);
     // 10 m contour lines, antialiased with screen-space derivatives.
     float level = p.z / 10.0f;
-    float line = abs(fract(level - 0.5f) - 0.5f) / max(fwidth(level), 1e-5f);
-    base = mix(base, base * 0.75f, (1.0f - clamp(line, 0.0f, 1.0f)) * 0.5f);
+    float levelsPerPixel = fwidth(level);
+    float line = abs(fract(level - 0.5f) - 0.5f) / max(levelsPerPixel, 1e-5f);
+    float contour = (1.0f - clamp(line, 0.0f, 1.0f)) * gridFade(float2(levelsPerPixel));
+    base = mix(base, base * 0.75f, contour * 0.5f);
     float3 normal = normalize(in.normal);
     float light = 0.45f + 0.55f * max(dot(normal, u.sun.xyz), 0.0f);
+    light *= 0.62f + 0.38f * sunlit(p, normal, sunView, shadowMap);
     float crater = inside ? shadeCrater(p.xy, u, base, light) : 0.0f;
     float3 colour = base * light;
     if (inside && t.dims.z != 0) {
@@ -1042,12 +1214,15 @@ fragment float4 terrainFragment(TerrainOut in [[stage_in]],
     return float4(colour, 1.0f);
 }
 
-fragment float4 structureFragment(MeshOut in [[stage_in]], constant MeshUniforms &u [[buffer(0)]]) {
+fragment float4 structureFragment(MeshOut in [[stage_in]], constant MeshUniforms &u [[buffer(0)]],
+                                  constant MeshUniforms &sunView [[buffer(1)]],
+                                  depth2d<float> shadowMap [[texture(0)]]) {
     float3 normal = normalize(cross(dfdx(in.world), dfdy(in.world)));
     if (dot(normal, u.eye.xyz - in.world) < 0.0f) {
         normal = -normal;
     }
-    float light = 0.50f + 0.50f * max(dot(normal, u.sun.xyz), 0.0f);
+    float light = skyFill(normal, u.sun.xyz)
+        + 0.50f * max(dot(normal, u.sun.xyz), 0.0f) * sunlit(in.world, normal, sunView, shadowMap);
     float dataLight = 0.78f + 0.22f * light;
 
     // The material's own colour, with steel's highlight of the sun; shading through amber to dark
@@ -1095,26 +1270,41 @@ vertex MeshOut freestandingVertex(uint vertexID [[vertex_id]],
     local[(axis + 1) % 3] = corner.x == 0 ? -1.0f : 1.0f;
     local[(axis + 2) % 3] = corner.y == 0 ? -1.0f : 1.0f;
     float3 world = box.centre.xyz + rotate(box.rotation, local * box.halfSize.xyz);
-    float3 relative = world - u.eye.xyz;
-    float3 view = float3(dot(relative, u.right.xyz), dot(relative, u.up.xyz), dot(relative, u.forward.xyz));
-    float near = u.projection.z;
-    float far = u.projection.w;
     MeshOut out;
-    out.position = float4(view.x * u.projection.x, view.y * u.projection.y,
-                          far / (far - near) * (view.z - near), view.z);
+    out.position = projectMesh(world, u);
     out.world = world;
     out.damage = box.centre.w;
     out.appearance = float4(0.0f);
     return out;
 }
 
+// The blocks drawn into the shadow map, so that they shade the structure: 36 vertices a block.
+vertex float4 blockShadowVertex(uint vertexID [[vertex_id]],
+                                uint instanceID [[instance_id]],
+                                const device BoxData *boxes [[buffer(0)]],
+                                constant MeshUniforms &u [[buffer(1)]]) {
+    BoxData box = boxes[instanceID];
+    uint face = vertexID / 6;
+    uint axis = face >> 1;
+    const uint2 quad[6] = {uint2(0, 0), uint2(1, 0), uint2(1, 1), uint2(0, 0), uint2(1, 1), uint2(0, 1)};
+    uint2 corner = quad[vertexID % 6];
+    float3 pick = float3(0.0f);
+    pick[axis] = float(face & 1u);
+    pick[(axis + 1) % 3] = float(corner.x);
+    pick[(axis + 2) % 3] = float(corner.y);
+    return projectMesh(mix(box.low.xyz, box.high.xyz, pick), u);
+}
+
 // Cars in a muted blue, boxes in tan, lit like the structure.
-fragment float4 freestandingFragment(MeshOut in [[stage_in]], constant MeshUniforms &u [[buffer(0)]]) {
+fragment float4 freestandingFragment(MeshOut in [[stage_in]], constant MeshUniforms &u [[buffer(0)]],
+                                     constant MeshUniforms &sunView [[buffer(1)]],
+                                     depth2d<float> shadowMap [[texture(0)]]) {
     float3 normal = normalize(cross(dfdx(in.world), dfdy(in.world)));
     if (dot(normal, u.eye.xyz - in.world) < 0.0f) {
         normal = -normal;
     }
-    float light = 0.50f + 0.50f * max(dot(normal, u.sun.xyz), 0.0f);
+    float light = skyFill(normal, u.sun.xyz)
+        + 0.50f * max(dot(normal, u.sun.xyz), 0.0f) * sunlit(in.world, normal, sunView, shadowMap);
     float3 colour = in.damage > 0.5f ? float3(0.30f, 0.45f, 0.70f) : float3(0.78f, 0.66f, 0.46f);
     return float4(colour * light, 1.0f);
 }
@@ -1133,9 +1323,9 @@ fragment float4 glassFragment(MeshOut in [[stage_in]], constant MeshUniforms &u 
     float facing = saturate(dot(normal, view));
     float fresnel = 0.04f + 0.96f * pow(1.0f - facing, 5.0f);
     float3 reflected = reflect(-view, normal);
-    float3 sky = mix(float3(0.36f, 0.37f, 0.38f), mix(float3(0.78f, 0.84f, 0.90f), float3(0.40f, 0.55f, 0.80f),
-                                                      saturate(reflected.z)),
-                     smoothstep(-0.15f, 0.15f, reflected.z));
+    // The scene's own sky above the horizon (`skyColour`; its own, paler one until 24 December 2026),
+    // and the ground's grey below it.
+    float3 sky = mix(float3(0.36f, 0.37f, 0.38f), skyColour(reflected, u.sun.xyz), smoothstep(-0.15f, 0.15f, reflected.z));
     float glint = pow(saturate(dot(reflected, u.sun.xyz)), 300.0f);
     float3 tint = float3(0.55f, 0.74f, 0.74f);
 
@@ -1154,6 +1344,46 @@ fragment float4 glassFragment(MeshOut in [[stage_in]], constant MeshUniforms &u 
     return float4(colour, saturate(alpha));
 }
 
+static inline float luma(float3 c) { return dot(c, float3(0.299f, 0.587f, 0.114f)); }
+
+// The first pass's colour at `pixel` with its stair-stepped edges smoothed: the ray-traced blocks
+// and the ground's horizon take one ray a pixel, so their edges were jagged. A fast approximate
+// antialiasing after Lottes (FXAA, NVIDIA 2009), in its small form: where the four diagonal
+// neighbours' brightness differs by more than a threshold, the colour is blended along the edge
+// they show; elsewhere, which is every smooth stretch of the blast's colour scales, the pixel is
+// read unchanged. `RenderUniforms.clip.z` 0 turns it off.
+static float3 smoothedScene(texture2d<float> scene, uint2 pixel) {
+    constexpr sampler bilinear(filter::linear, address::clamp_to_edge);
+    float2 size = float2(float(scene.get_width()), float(scene.get_height()));
+    float2 texel = 1.0f / size;
+    float2 uv = (float2(pixel) + 0.5f) * texel;
+    float3 middle = scene.read(pixel).rgb;
+    float3 nw = scene.sample(bilinear, uv + float2(-1.0f, -1.0f) * texel).rgb;
+    float3 ne = scene.sample(bilinear, uv + float2(1.0f, -1.0f) * texel).rgb;
+    float3 sw = scene.sample(bilinear, uv + float2(-1.0f, 1.0f) * texel).rgb;
+    float3 se = scene.sample(bilinear, uv + float2(1.0f, 1.0f) * texel).rgb;
+    float lumaM = luma(middle);
+    float lumaNW = luma(nw);
+    float lumaNE = luma(ne);
+    float lumaSW = luma(sw);
+    float lumaSE = luma(se);
+    float lumaMin = min(lumaM, min(min(lumaNW, lumaNE), min(lumaSW, lumaSE)));
+    float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
+    if (lumaMax - lumaMin < max(0.0312f, 0.125f * lumaMax)) {
+        return middle;
+    }
+    float2 along = float2(-((lumaNW + lumaNE) - (lumaSW + lumaSE)), (lumaNW + lumaSW) - (lumaNE + lumaSE));
+    float reduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * (0.25f / 8.0f), 1.0f / 128.0f);
+    float scale = 1.0f / (min(fabs(along.x), fabs(along.y)) + reduce);
+    along = clamp(along * scale, float2(-8.0f), float2(8.0f)) * texel;
+    float3 inner = 0.5f * (scene.sample(bilinear, uv + along * (1.0f / 3.0f - 0.5f)).rgb
+                           + scene.sample(bilinear, uv + along * (2.0f / 3.0f - 0.5f)).rgb);
+    float3 outer = 0.5f * inner
+        + 0.25f * (scene.sample(bilinear, uv - 0.5f * along).rgb + scene.sample(bilinear, uv + 0.5f * along).rgb);
+    float lumaOuter = luma(outer);
+    return lumaOuter < lumaMin || lumaOuter > lumaMax ? inner : outer;
+}
+
 // Second pass: lays the blast wave over the finished scene.
 fragment float4 compositeFragment(VertexOut in [[stage_in]],
                                   constant RenderUniforms &u [[buffer(0)]],
@@ -1162,7 +1392,7 @@ fragment float4 compositeFragment(VertexOut in [[stage_in]],
                                   texture3d<float> field [[texture(2)]]) {
     constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
     uint2 pixel = uint2(in.position.xy);
-    float3 colour = sceneColour.read(pixel).rgb;
+    float3 colour = u.clip.z > 0.5f ? smoothedScene(sceneColour, pixel) : sceneColour.read(pixel).rgb;
     float depth = sceneDepth.read(pixel);
 
     float3 origin = u.eye.xyz;
@@ -1201,7 +1431,16 @@ fragment float4 compositeFragment(VertexOut in [[stage_in]],
         if (leave > enter) {
             const int steps = 192;
             float stepLength = (leave - enter) / float(steps);
-            float jitter = fract(sin(dot(in.position.xy, float2(12.9898f, 78.233f))) * 43758.5453f);
+            // Each pixel's march starts a different share of a step in, to trade the steps' banding
+            // for fine noise: an integer hash of the pixel (PCG's output step, O'Neill 2014), which,
+            // unlike the sine hash it replaced, keeps its spread at any pixel's coordinates in fast
+            // maths. Interleaved gradient noise, tried first, is structured: with no frames averaged
+            // it drew rings over the wave (Studio check, 24 December 2026).
+            uint2 pixel = uint2(in.position.xy);
+            uint hash = pixel.x * 747796405u + pixel.y * 2891336453u;
+            hash = ((hash >> ((hash >> 28u) + 4u)) ^ hash) * 277803737u;
+            hash = (hash >> 22u) ^ hash;
+            float jitter = float(hash >> 8u) * (1.0f / 16777216.0f);
             float3 accumulated = float3(0.0f);
             float transmittance = 1.0f;
             float3 inverseDomain = 1.0f / domain;
