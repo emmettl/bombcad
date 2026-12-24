@@ -171,4 +171,22 @@ was made an option only so that nothing shipped moves without a decision.
 - Not checked against their sources (not reachable from the cloud box): Bowen's and Bass's lethality
   coefficients and UFC's fragment coefficients themselves.
 
+## Third round: the roof fix made the default (24 December, Louis's decision)
+
+In its own commit on top of 089808c6, so that 089808c6 stays the all-options-off comparison with
+main. The pull on a sheet's screws is now measured from its permanent set by default;
+`BOMBCAD_SHEET_PULLOFF_FROM_PLANE` restores the earlier rule. `BOMBCAD_FIXED_SUPPORTS_YIELD` and
+`BOMBCAD_EDGE_FIXITY` stay off. A release-note fragment (`sheet-pull-off.md`, Fixed) is added.
+
+- **Retraining:** yes, for sheeted constructions. The live drag's learned response was trained on
+  the earlier rule, so on sheeted buildings it can keep a roof that the full estimate now blows off,
+  until `scenebench response-data` is rerun and `Scripts/ml/train_response.py` retrains it. The
+  full estimate has the fix at once. No other construction is affected.
+- **Needs the Mac:** `blastbench adblast --envelope` (whether the screws still hold on the air's
+  strip loads; under the measured pulses they hold on all ten, as `ProfiledSheetTests` checks), and
+  any envelope sample with sheeting. A change meant to move results lands with
+  `make ship ARGS=--full`, the reason in the commit.
+- **Tests on Linux:** the sheet, ADBLAST and new default tests pass; with this rule on, the whole
+  suite passed in the all-options run except the three tests that pin the two wall options.
+
 The branch is ready for review.

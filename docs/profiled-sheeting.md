@@ -394,9 +394,9 @@ Verified against the formulas by hand (`ProfiledSheetTests`, "Sheeting in the on
 ### Pull-off after a permanent set
 
 Found by a cloud review on 24 December 2026, by sweeping the load on each construction from 0.5 kPa
-to 3 MPa at 2, 10 and 50 ms (triangular, on the assumed sheeting over 1.8 m continuous purlins); a
-fix is offered, off by default (`BOMBCAD_SHEET_PULLOFF_FROM_SET`). Built and tested on Linux, not
-run on a Mac.
+to 3 MPa at 2, 10 and 50 ms (triangular, on the assumed sheeting over 1.8 m continuous purlins).
+The fix is the default since the user's decision that day; `BOMBCAD_SHEET_PULLOFF_FROM_PLANE`
+restores the earlier rule for comparison.
 
 "Furthest outward deflection" above is measured from the plane of the supports. A sheet that
 yields inward keeps a permanent set and springs back towards it; while it is back from its set its
@@ -404,7 +404,7 @@ resistance pulls on the screws, though it never passes the supports' plane. Meas
 plane, that pull is lost, so a heavier load, which sets the sheet further, can hold a roof that a
 lighter one blew off. On the assumed sheeted roof:
 
-| Pulse | Blown off from | Held again from (today) | With the fix |
+| Pulse | Blown off from | Held again from (before) | With the fix |
 |---|---|---|---|
 | 2 ms | 22.2 kPa | 34.7 kPa (heavy at most) | stays failed |
 | 10 ms | 7.3 kPa | 9.1 kPa (heavy at most) | stays failed |
@@ -414,9 +414,20 @@ It is the only construction whose level fell as its load rose in that sweep (wal
 every construction, two-way and one-way). With the fix, the outward deflection is the set's less
 the smallest deflection after the peak (`SDOFResponse.lowestAfterPeak`, recorded for every
 response), so a sheet that stays elastic is judged as before. `SheetPullOffTests` checks both, and
-that the pull never falls as the load rises. As a default it would move sheeted roofs and walls in
-the envelope samples (the portal-frame warehouse is detailed, not an envelope) and the live
-response's training data, so it waits on the same reruns as the other proposals.
+that the pull never falls as the load rises, and that it is the default.
+
+What it moves, and what still needs a Mac:
+- **Sheeted roofs and walls in envelope runs** that yield inward and then spring back: some that
+  were held now fail, blown off their screws. The portal-frame warehouse is a detailed structure,
+  not an envelope, and is unaffected.
+- **ADBLAST as an envelope** ([above](#against-adblasts-cladding-as-an-envelope)): under the
+  measured pulses the screws still hold on all ten (`ProfiledSheetTests`, run on Linux). The
+  in-air columns, on the air's strip loads with their suction, need `blastbench adblast
+  --envelope` rerun on the Mac to say whether the screws still hold there.
+- **The live drag's learned response** was trained on the earlier rule for sheeted constructions
+  (`LiveResponse`), so on sheeted buildings it can show a roof kept that the full estimate now
+  blows off, until `scenebench response-data` is rerun and the response retrained. The full
+  estimate, the referee, has the fix at once.
 
 ### Against ADBLAST's cladding as an envelope
 
