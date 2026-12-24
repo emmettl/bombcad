@@ -2111,7 +2111,8 @@ crags, ledge outcrops and ground from BlastModel and drawing them with a plain s
 (three.js in headless Chromium: one sun with shadows and a sky light, flat colours, none of
 `QuarryRender.metal`'s shading). Those renders show shape and silhouette only; they say nothing of
 how the rock's colour, joints or texture look in the app. The shader changes below were not
-compiled or seen at all. Nothing in this stage was measured for frame cost, and nothing was looked
+compiled by Metal or seen at all; they were only parsed with clang as C++ for OpenCL against a
+stand-in Metal header, which found no errors beyond those main's file gives. Nothing in this stage was measured for frame cost, and nothing was looked
 at on a real screen. All of it needs a look on the Mac before it can stand.
 
 **What was wrong** (stage 3q's list, "The look, frankly", and emmettl/bombcad-work#153).
