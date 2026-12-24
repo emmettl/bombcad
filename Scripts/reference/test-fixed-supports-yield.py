@@ -49,6 +49,13 @@ class Backbones(unittest.TestCase):
         rows = f.evaluate(fixed, simple)
         self.assertTrue(all(r["yielding"] >= r["clamped"] * (1 - 1e-9) for r in rows))
 
+    def test_fixity_one_is_supports_that_yield_and_zero_simply_supported(self):
+        share, softened = f.supports_yielding(4, 6)
+        self.assertEqual(f.held(1.0, 1.0, share, softened, 1.0), f.backbone(1.0, 1.0, share, softened))
+        free = f.held(1.0, 1.0, share, softened, 0.0)
+        self.assertEqual(len(free), 1)
+        self.assertAlmostEqual(free[0][1] / free[0][0], softened, places=12)
+
 
 if __name__ == "__main__":
     unittest.main()

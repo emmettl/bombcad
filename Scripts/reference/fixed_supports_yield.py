@@ -155,6 +155,39 @@ def level(ductility, rotation):
     return "failed"
 
 
+def held(k, ultimate, share, softened, fixity):
+    """`EnvelopePanel.fixedBackbone` with a fixity: compliances weighed by f and 1 − f, the edges
+    yielding at 1/f of the clamped pressure, then the simply supported stiffness."""
+    stiffness = 1 / (fixity / k + (1 - fixity) / (softened * k))
+    yield_share = share / fixity if fixity > 0 else None
+    return backbone(stiffness, ultimate, yield_share, softened * k / stiffness)
+
+
+def fixity_sweep(components, fixities=(1.0, 0.5, 0.4, 0.35, 0.3, 0.2, 0.0), step=1e-4):
+    """Walls past 0.1° of detailed rotation: the median share of it by charge, for each fixity."""
+    table = {}
+    for fixity in fixities:
+        groups = {}
+        for c in components:
+            if (c["material"] != "reinforcedConcrete" or c["kind"] != "wall" or c["sdofDuctility"] <= 0
+                    or c["sdofRotationDeg"] <= 0 or c["detailedRotationDeg"] <= 0.1):
+                continue
+            a, b = c["shortSpanM"], 6.0
+            ultimate = c["ultimateKPa"] * 1e3
+            period = c["periodMs"] / 1e3
+            equivalent = math.tan(math.radians(c["sdofRotationDeg"])) * a / 2 / c["sdofDuctility"]
+            k = ultimate / equivalent
+            mass = k * period ** 2 / (4 * math.pi ** 2) / LOAD_MASS[0]
+            share, softened = supports_yielding(a, b)
+            pulse = triangle(c["envelopePeakNetKPa"] * 1e3, c["envelopeImpulsePaS"], step)
+            x = peak_deflection(held(k, ultimate, share, softened, fixity), mass, a, pulse, step)
+            charge = int(c["run"].rsplit("-", 1)[1])
+            groups.setdefault(charge, []).append(math.degrees(math.atan(x / (a / 2))) / c["detailedRotationDeg"])
+            groups.setdefault(0, []).append(groups[charge][-1])
+        table[fixity] = {charge: statistics.median(v) for charge, v in groups.items()}
+    return table
+
+
 def evaluate(components, simple, step=1e-4):
     rows = []
     for c in components:
@@ -212,6 +245,13 @@ def main(argv):
         print(f"  levels (ductility against X_E, then rotation): {up} rise, {len(down)} fall"
               + "".join(f"\n    {r['run']} {r['id']}: {r['clampedLevel']} -> {r['yieldingLevel']} "
                         f"({r['clamped']:.2f} -> {r['yielding']:.2f} deg)" for r in down))
+
+
+    print("walls past 0.1 degrees, edges held part of the way (BOMBCAD_EDGE_FIXITY): median share of the")
+    print("detailed rotation by charge, triangle")
+    for fixity, row in fixity_sweep(fixed).items():
+        print(f"  fixity {fixity:.2f}: all {row.pop(0):.2f}; "
+              + ", ".join(f"{charge} kg {share:.2f}" for charge, share in sorted(row.items())))
 
 
 if __name__ == "__main__":
