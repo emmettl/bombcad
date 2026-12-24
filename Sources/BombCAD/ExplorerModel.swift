@@ -55,7 +55,68 @@ final class ExplorerModel {
     private(set) var pinned: Pinned?
     /// Whether the view colours each building better, the same or worse than the pinned picture.
     var showsChange = false {
-        didSet { if showsChange != oldValue { applyLayer() } }
+        didSet {
+            if showsChange, showsSpread { showsSpread = false }
+            if showsChange != oldValue { applyLayer() }
+        }
+    }
+
+    /// Whether the view shows one of the full estimate's draws, one way it could go, in place of the
+    /// chances (emmettl/bombcad-work#120; `OutcomeSpread`); and which, from the mildest (0) to the worst.
+    var showsSpread = false {
+        didSet {
+            if showsSpread, showsChange { showsChange = false }
+            if showsSpread != oldValue { applyLayer() }
+        }
+    }
+    var spreadIndex = SimulationModel.spreadOutcomes / 2 {
+        didSet { if spreadIndex != oldValue { applyLayer() } }
+    }
+
+    /// What the spread ranks and colours by on the layer shown: the glass (or the glass thrown in, once
+    /// a glass is tried), the walls; nil on the other layers.
+    var spreadMeasure: ExplorerSnapshot.Measure? {
+        switch layer {
+        case .glass: tried?.isGlass == true ? .thrown : .glass
+        case .walls: .walls
+        default: nil
+        }
+    }
+
+    /// The outcome shown, and the spread's lines, when there is one to show.
+    var spreadOutcome: OutcomeSpread.Outcome? {
+        guard showsSpread, let measure = spreadMeasure,
+            let outcomes = model.outcomeSpread?.outcomes(by: measure), outcomes.indices.contains(spreadIndex)
+        else { return nil }
+        return outcomes[spreadIndex]
+    }
+    var spreadLines: [String] {
+        guard let measure = spreadMeasure, let spread = model.outcomeSpread else { return [] }
+        return spread.sentences(by: measure)
+    }
+
+    /// The outcome shown in a few words: "The middle of five: windows break out to about 180 m."
+    var spreadCaption: String? {
+        guard let outcome = spreadOutcome, let measure = spreadMeasure else { return nil }
+        let count = SimulationModel.spreadOutcomes
+        let place =
+            spreadIndex == 0
+            ? "The mildest of \(count)"
+            : spreadIndex == count - 1
+                ? "The worst of \(count)"
+                : spreadIndex == count / 2
+                    ? "The middle of \(count)" : "\(spreadIndex + 1) of \(count), milder to worse"
+        let what: String
+        switch measure {
+        case .glass: what = outcome.reach.sentence
+        case .walls:
+            let n = outcome.buildingsWallsDamaged
+            what = n == 1 ? "Walls damaged at 1 building." : "Walls damaged at \(n) buildings."
+        case .thrown:
+            let n = outcome.sidesThrown
+            what = "Broken glass flies deep into the rooms behind \(n == 1 ? "1 side" : "\(n) sides")."
+        }
+        return "\(place): \(what)"
     }
 
     /// The comparisons offered, each a change from the pinned picture.
@@ -525,12 +586,17 @@ final class ExplorerModel {
         case .glass:
             model.showsEnvelopeDamage = true
             model.envelopeColouring = .blownOut
+            let measure: ExplorerSnapshot.Measure = tried?.isGlass == true ? .thrown : .glass
             model.explorerColouring =
-                change.map { .change($0, tried?.isGlass == true ? .thrown : .glass) } ?? .glass
+                showsSpread
+                ? ExplorerColouring.outcome(spreadIndex, measure)
+                : change.map { .change($0, measure) } ?? .glass
         case .walls:
             model.showsEnvelopeDamage = true
             model.envelopeColouring = .wallsModerate
-            model.explorerColouring = change.map { .change($0, .walls) }
+            model.explorerColouring =
+                showsSpread
+                ? ExplorerColouring.outcome(spreadIndex, .walls) : change.map { .change($0, .walls) }
         case .people:
             model.showsEnvelopeDamage = true
             model.envelopeColouring = .peopleHurt

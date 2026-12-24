@@ -718,6 +718,9 @@ final class SimulationModel {
     /// Each building's chances that its walls and roof are damaged, from the quick estimate's
     /// draws (`FacadeLoadSurrogate.structureProbabilities`); empty without one.
     var envelopeStructureChances: [FacadeLoadSurrogate.StructureChance] = []
+    /// A handful of the full quick estimate's draws, each one way it could go, from milder to worse
+    /// (emmettl/bombcad-work#120; `OutcomeSpread`): nil for a preview, or without an estimate.
+    var outcomeSpread: OutcomeSpread?
     /// The people in the scene and those the quick estimate expects hurt (emmettl/bombcad-work#41,
     /// `OccupantInjury`): illustrative; nil without the estimate's glass chances.
     var peopleEstimate: OccupantInjury.Estimate?

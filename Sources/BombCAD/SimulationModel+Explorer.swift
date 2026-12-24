@@ -8,6 +8,9 @@ enum ExplorerColouring: Equatable {
     case glass
     /// Each building better, the same or worse than the picture pinned, by its glass or its walls.
     case change(ExplorerSnapshot, ExplorerSnapshot.Measure)
+    /// One of the estimate's draws, by its place from mildest to worst, ranked by the measure
+    /// (`OutcomeSpread`, emmettl/bombcad-work#120).
+    case outcome(Int, ExplorerSnapshot.Measure)
 }
 
 // What the explorer asks of the model (emmettl/bombcad-work#114; docs/explorer.md): the charge put at a

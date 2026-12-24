@@ -93,6 +93,16 @@ extension SimulationModel {
         case .change(let pinned, let measure)? where !envelopeGlassChances.isEmpty:
             showEnvelopeCodes(pinned.change(to: explorerSnapshot, measure: measure).codes)
             return
+        case .outcome(let index, let measure)?:
+            // One of the estimate's draws (emmettl/bombcad-work#120); the chances until it is in.
+            if let outcomes = outcomeSpread?.outcomes(by: measure), outcomes.indices.contains(index) {
+                showEnvelopeCodes(outcomes[index].codes(measure))
+                return
+            }
+            if measure != .walls, !envelopeGlassChances.isEmpty {
+                showEnvelopeCodes(ExplorerColours.glassCodes(envelopeGlassChances))
+                return
+            }
         default: break
         }
         // A preview's loads are not the estimate's: judged again once the full estimate is in.
@@ -325,6 +335,7 @@ extension SimulationModel {
         refinedBuildings = []
         envelopeGlassChances = []
         envelopeStructureChances = []
+        outcomeSpread = nil
         peopleEstimate = nil
         // The fire follows a run's damage once it has stopped.
         if isRunning { dropFire() } else { requestFire() }
