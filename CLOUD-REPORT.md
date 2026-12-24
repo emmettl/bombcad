@@ -147,6 +147,12 @@ Docs: profiled-sheeting.md, "Pull-off after a permanent set". New tests: `SheetP
 Because it is an error rather than a modelling choice, I'd recommend turning this one on first; it
 was made an option only so that nothing shipped moves without a decision.
 
+### Tests, second round
+
+- BlastModel's whole suite with every option off: 1,120 tests in 228 suites pass (42 min here),
+  including the 4 new tests (1 fixity, 3 pull-off).
+- With all three options on: see below.
+
 ### Checked and found right
 
 - Kingery–Bulmash (`KingeryBulmash.swift`, Swisdak's fits) against the reference implementation
