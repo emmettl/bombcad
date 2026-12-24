@@ -1305,9 +1305,9 @@ fragment float4 glassFragment(MeshOut in [[stage_in]], constant MeshUniforms &u 
     float facing = saturate(dot(normal, view));
     float fresnel = 0.04f + 0.96f * pow(1.0f - facing, 5.0f);
     float3 reflected = reflect(-view, normal);
-    float3 sky = mix(float3(0.36f, 0.37f, 0.38f), mix(float3(0.78f, 0.84f, 0.90f), float3(0.40f, 0.55f, 0.80f),
-                                                      saturate(reflected.z)),
-                     smoothstep(-0.15f, 0.15f, reflected.z));
+    // The scene's own sky above the horizon (`skyColour`; its own, paler one until 24 December 2026),
+    // and the ground's grey below it.
+    float3 sky = mix(float3(0.36f, 0.37f, 0.38f), skyColour(reflected, u.sun.xyz), smoothstep(-0.15f, 0.15f, reflected.z));
     float glint = pow(saturate(dot(reflected, u.sun.xyz)), 300.0f);
     float3 tint = float3(0.55f, 0.74f, 0.74f);
 
