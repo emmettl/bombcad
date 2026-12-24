@@ -107,6 +107,7 @@ ci-test:
 	python3 Scripts/reference/test-kingery-bulmash.py
 	python3 Scripts/footing-bed/test-bed-replica.py
 	python3 Scripts/reference/test-sdof.py
+	python3 Scripts/reference/test-fixed-supports-yield.py
 	python3 Scripts/reference/test-blast1d.py
 	python3 Scripts/reference/test-planar-euler.py
 	python3 Scripts/reference/test-compare.py

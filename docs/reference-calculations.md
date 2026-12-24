@@ -143,6 +143,8 @@ equation per unit area, with these differences in method:
   is equivalent to K_E = 307 EI/L⁴, so BombCAD's fixed strips are 25% stiffer than the reference's
   equivalent system and reach their ultimate resistance at 0.80 of the deflection. Its elastic
   K_LM, 0.77, is also used up to r_u, where Biggs uses 0.78 between the supports' yield and r_u.
+  `BOMBCAD_FIXED_SUPPORTS_YIELD` gives fixed strips and panels Biggs's backbone instead, off by
+  default ([fixed supports that yield](building-envelopes.md#fixed-supports-that-yield)).
 - **Rebound.** BombCAD takes a rebound resistance as a fraction of the inward one (UFC §3-19); the
   reference rebounds to the full resistance, as Biggs's charts do.
 - **Load.** BombCAD holds the pressure constant over each recorded bin; the reference interpolates
