@@ -1,71 +1,94 @@
-# Cloud report: quarry defects, emmettl/bombcad-work#153
+# Cloud report: blast engine review, 24 December 2026
 
-Branch `cloud/quarry-defects-153`, from main at 540ce86b, 24 December 2026. Written on Linux: no
-Metal, no app. BlastModel was built and tested here; BlastRender's shader changes were not compiled
-or seen. Nothing was looked at in the app or on a real screen.
+Branch `cloud/blast-engine-review`, from main at 540ce86b. A cloud session on Linux: BlastModel and
+its tests were built and run here (Swift 6.4, `swift build --build-tests`, `swift test`); BlastCore,
+Metal and the app were not built or run.
 
-## Done
+## What changed
 
-- **The thin plate off the long crag's end** (Ridge Cut). Found by exporting the crags from
-  BlastModel and measuring the mesh row by row: a lower bed's front, about 1.2 m along and 1.0 m
-  high, left standing alone where the beds over it were gone. `outcropMesh` now sinks such plates
-  and fins on crags after their ends settle (`cragSlender`, `cragPlate`). New test
-  `QuarryFlankTests/cragPlates` fails on main (a piece 1.21 m along, 1.01 m high) and passes now.
-- **Crag courses** (Ridge Cut): joints below the top bed step up to 0.7 m from bed to bed
-  (`cragJointStep`); partings step by up to 0.25 of a bed where blocks have settled (`cragSettle`);
-  the top bed is gone from about a third more of its blocks (`cragTopKept`) and is set back 0.25 m
-  behind the bed below. New randomness comes from the noise hash, so the crags' layouts are kept.
-  The outcrops' fin rule is now a function shared with crags; the outcrops are unchanged.
-- **Scree in shade** (both scenes; `screeGround` in `QuarryRender.metal`, unbuilt): steep facets
-  darker by up to about a fifth, and a deeper contact shadow in the grit right against a proud stone.
-- **More large floor stones** (Quarry Face; `quarryFloor`, unbuilt): cobbles in 0.18 of cells (was
-  0.14), sunk 0.6 as deep.
-- Doc: `docs/hillside-blast.md`, "Stage 3s". Release-note fragment
-  `docs/release-notes/next/quarry-crags-and-scree.md`.
+**Fixed supports that yield** (`EnvelopePanel.fixedSupportsYield`, off by default;
+`BOMBCAD_FIXED_SUPPORTS_YIELD` turns it on). A fixed reinforced concrete one-way strip or two-way
+panel was elastic–perfectly plastic on the clamped stiffness up to its ultimate resistance. With
+the option on it follows UFC 3-340-02 and Biggs (1964): clamped until the supports yield, then the
+simply supported stiffness up to the same ultimate resistance.
 
-- **Second pass, the same day.** The long crag's top was one plane 8 to 9 m deep following the
-  bed's dip, the slab seen from along the flank: it is now crowned toward its front (`cragCrown`)
-  and lumpy at about a metre. A crag's soft beds now weather back by 0.3 to 1.3 of their depth along
-  the run instead of one depth all along, so their dark lines come and go. Doc: "Stage 3s, second
-  pass" in `docs/hillside-blast.md`, which also gives a code-reading diagnosis for the gravel
-  facets and the dust items for the Mac session (no values guessed).
+- One-way strips: 384 E I / L⁴ to 12 M_N / L², then 384 E I / (5 L⁴) to r_u; K_E 307 E I / L⁴,
+  where the clamped line is 25% stiffer (the October reference implementation's finding, still
+  open on main).
+- Two-way panels: the clamped plate to the moment at the middle of a long edge, then the simply
+  supported plate to the yield line. A square panel's clamped line is about 1.8 times UFC's
+  equivalent stiffness.
+- Files: `Sources/BlastModel/EnvelopeComponentResistance.swift`,
+  `Tests/BlastModelTests/FixedSupportsYieldTests.swift` (4 tests),
+  `Scripts/reference/fixed_supports_yield.py` and its test (in `make ci-test`),
+  `docs/building-envelopes.md` ("Fixed supports that yield"), a line in
+  `docs/reference-calculations.md`.
 
-## Not done
-
-- The outcrop slab close in that tapers toward its far end: a stricter end rule changed no
-  measured end and was reverted. It needs stage 3q's `slabc` pose (on the Studio) to find the slab.
-- The floor gravel's soft facets, and every dust item in #153 (the face's dark band, the arch, grey
-  recesses, speckle; the ridge plume's middle and stem, the crest close shot's haze, the haze at
-  12 s, the lean): these are judged in the app's renderer and were left.
-- The decision on the ridge crest's bedding lines is still the user's.
+It is an option, not a default, because defaults are the user's decision, and because the live
+drag's learned response (`LiveResponse`) was trained on this SDOF: as the default it would need new
+training data and retraining.
 
 ## Tests
 
-- `swift build --target BlastModel`: builds, no warnings in the changed files.
-- `swift test --filter "QuarryFlankTests|QuarryRidge|QuarryFace"` with the crag changes: 44 tests in
-  4 suites passed (about 20 minutes). After adding `cragPlates`, `--filter "QuarryFlankTests|QuarryRidge"`:
-  27 tests in 3 suites passed; again after the second pass, 27 passed.
-- `python3 Scripts/check-doc-links.py`: passes. `python3 Scripts/release-notes.py check`: passes.
-- `swift format lint` on the changed Swift files: clean.
-- `QuarryRender.metal` parsed with clang as C++ for OpenCL against a stand-in Metal header (the
-  project's `metal-check.sh`): 68 errors on main's file, all from the stand-in, and the same 68 on
-  this one, so no new syntax or type errors. That is not a Metal compile.
+- New suite "Fixed supports that yield": 4 of 4 pass on Linux.
+- BlastModel's whole suite, option off: 1,116 tests in 227 suites pass (27 min on this box).
+- BlastModel's whole suite, option on: see the result at the end of this report.
+- `python3 Scripts/reference/test-fixed-supports-yield.py`: 5 of 5 pass.
+- `python3 Scripts/check-doc-links.py`: passes.
+- `swift format lint --strict` on the two Swift files: clean.
 
-## For the Mac
+Nothing here was built or run on a Mac: no BlastCore, no GPU tests, no `make check-affected`, no
+digests. The option is off, so no shipped result should move; the Studio's `make ship` would
+confirm that.
 
-1. `make build-strict`, then the Ridge Cut's default view and the stage 3q poses (`crag`,
-   `cragnear`, `cragend`, `screeclose`, `soilclose`) and the Quarry Face floor (`floor-near`),
-   before and after.
-2. Frame cost: the crag meshes change only in vertex heights, so no change is expected; the scree
-   and floor shaders add a few operations per pixel. Measure as stage 3q did (target within +1 ms).
-3. The floor's far tone moves slightly with the cobble share; measure its mean near and far.
-4. Judge whether the crags still read as courses from a little way off (they still do somewhat in
-   the stand-in renders) and as stacked shelves from their ends.
-5. For the gravel and the dust, start from the diagnosis in "Stage 3s, second pass".
+## Effect, estimated against the damage references
 
-## Discrepancies found
+The 16 October summaries keep each concrete component's resistance, period, ductility, rotation
+and load peak and impulse, not the histories. The script rebuilds each system and drives it with a
+triangular pulse of that peak and impulse (which reproduces the recorded fixed rotations at a
+median 0.93 for walls, 0.69 for roofs). Of the 34 walls past 0.1° of detailed rotation, as shares
+of the detailed rotation:
 
-- The outcrops' plan test (`outcropEnds`) cannot see a plate that touches the rest of a piece in
-  plan; it was blind to the crag plate for that reason. `cragPlates` checks along the mesh's rows
-  instead.
-- Stand-in renders (three.js, one sun and sky light) are in the project's shared files, `quarry-153/`.
+| Fixed edges | Median | Quartiles |
+|---|---|---|
+| Recorded | 0.59 | 0.45–0.63 |
+| Clamped line, triangle | 0.49 | 0.40–0.57 |
+| Supports that yield, triangle | 0.60 | 0.51–0.76 |
+| Simply supported, recorded | 1.19 | 0.93–1.38 |
+
+It moves the stiff bound by a median 1.22 (up to 1.38) on walls that yield at their supports and
+leaves elastic ones alone. That is about a fifth of the gap. **Discrepancy found:** most of the
+remaining gap is elastic. Walls that never reach their supports' yield (all at 10 kg, side walls at
+200–500 kg) still read about half the detailed rotation, so the shells' junctions are softer than
+clamped. The reported range (fixed to simply supported) brackets the detailed buildings on most
+walls; its fixed end is the unsafe side.
+
+## Other leads checked (read only)
+
+- **Run cost and the refinement ceiling** (October review-2 item 8). `RunCost.swift` no longer
+  mentions the ceiling at all, and `Refine.metal`'s `flagAround` still marks whole tiles within the
+  margin, so a cell just under the ceiling can still refine tiles above it. Whether the estimate
+  under-counts needs a Mac run against a district with a ceiling (Beirut's 72 m on 8 m cells).
+- **Shear too strong and close-in slabs too stiff** (docs/concrete-strategy.md: OA1 111–137%,
+  Chiquito's P7 113–124 mm against 340 mm and never holed, Wang's slabs several times too stiff).
+  These are in the detailed shell and hex models in `Structure.metal`, which need GPU runs to
+  calibrate; nothing was changed.
+- **Earlier unbuilt tests.** `cloud/test-gaps` holds BlastCore (GPU) tests only, with no merge
+  base against today's main; they can't run here. `cloud/test-gaps-2` no longer exists.
+- **Reflected peaks at a wall** (docs/air-blast-model.md): the cell read is 15–97% of
+  Kingery–Bulmash's reflected peak depending on cells per charge length, the unsafe side for
+  glass and walls. The documented remedy is refinement at the wall; `--wall-read` stays a
+  peaks-only option. No change proposed here.
+
+## What the Studio needs to do
+
+1. Review and merge, or not. With the option off, `make ship` should show bit-identical digests.
+2. If the option is to become the default (the user's decision):
+   - rerun `scenebench envelope-sdof` on the damage references with the option on, to replace
+     the triangle estimate;
+   - rerun `blastbench envelope-slabs`, `envelope-walls` and `envelope-regrade`;
+   - regenerate `scenebench response-data` and retrain the live response
+     (`Scripts/ml/train_response.py`), so the live drag agrees with the full estimate;
+   - land with `make ship ARGS=--full`, the reason in the commit.
+
+The branch is ready for review.
