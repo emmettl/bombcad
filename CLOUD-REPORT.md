@@ -127,19 +127,66 @@ Swift" page, and WWDC26 sessions 233, 324 and 330.
 
 ## Studio build (25 December 2026)
 
-Rebased onto main at 5203fe32 (cleanly, as `cloud/studio-check-27`) and built with
-`make build-strict` on the Studio (macOS 27.3.1, SDK 27.3). It fails; nothing was merged.
+Rebased onto main at 5203fe32 as `cloud/studio-check-27` and built on the Studio (Mac Studio,
+M4 Max, macOS 27.3.1, SDK 27.3, Swift 6.4.4). The first strict build failed; the fixes below make
+it pass. Nothing has been merged: merging this branch and `cloud/swift-6-4` waits for Louis.
 
-- **Error:** `NewDistrictView.swift:577`, `newDocument(preview.document)`. With `ProjectDocument`
-  no longer a `FileDocument`, `NewDocumentAction` needs a `ReadableDocument` instance, a
-  `ProjectFile`; `ContentView.swift:178` (`newDocument(imported)`) makes the same call. A
-  `ProjectFile` can be made only from a `URLDocumentConfiguration`, which has no public
-  initialiser in the SDK, and the window reads its `fileURL` (`ProjectFile.swift:84`), so the
-  fix needs a design choice: how a window opened from New District or a JSON import gets its file's
-  URL once saved.
-- **Warnings that fail the strict build:** `Sources/BlastRender/Quarry/QuarryClip.swift` (on main
-  since this branch was cut) uses `AVAssetWriterInputPixelBufferAdaptor`, `add(_:)`,
-  `startWriting()`, `expectsMediaDataInRealTime` and `isReadyForMoreMediaData`, all deprecated in
-  macOS 27 in favour of the writer's input receivers and their async `append`. Moving to them
-  changes how the hillside clips are written and needs a clip rendered to check.
-- The build stopped at BombCAD's first failing file, so other errors there may follow.
+### Fixes
+
+- **New and imported projects** (`NewDistrictView.swift`, `ContentView.swift:178`). SwiftUI's
+  `NewDocumentAction` now takes a `ReadableDocument` instance, and a `ProjectFile` could be made
+  only from a `URLDocumentConfiguration`, which has no public initialiser. `ProjectFile` gains
+  `init(project:)` with no configuration: a window opened from New District or a JSON import has
+  no saved location until its first save, as before. The window takes the file's URL from its
+  configuration, or else from the `documentConfiguration` environment value once saved.
+- **The clip writer** (`Sources/BlastRender/Quarry/QuarryClip.swift`). The pixel-buffer adaptor,
+  `startWriting()` and the readiness polling are deprecated in macOS 27. The writer now uses
+  `inputPixelBufferReceiver(for:pixelBufferAttributes:)`, fills buffers from the receiver's pool
+  and appends them with `appendImmediately`. `QuarryRenderer.pixelBuffer(pool:)` became
+  `copy(into:)`. The receiver exists from iOS 26, so the writer and recorder are marked
+  `@available(iOS 26.0, *)`: the iPad viewer (iOS 18) builds BlastRender but makes no clips.
+- **Smaller fixes:** `IFCStructureReportView.swift` interpolates instead of adding `Text`s
+  (deprecated); a test's `try` moved out of `#expect`; three export documents lost initialisers
+  identical to the synthesised ones (lint).
+
+### Results
+
+- `make build-strict`: no warnings. `make lint`: clean.
+- `make check-affected`: 512 app tests in 127 suites, 1,141 model tests in 233 suites and 683
+  core tests in 156 suites pass, and the iPad viewer builds for the iOS Simulator.
+- **Quarry clip.** The `face-still` clip (`hillsideblast clip --blocks 110000 --poses
+  rock-strong/face-poses --seconds 4.2`, 126 frames, 1920 × 1080, 30 frames a second, HEVC)
+  rendered with main (5203fe32) and with this branch. Frames decoded at each 0.5 s are
+  pixel-identical between the two (mean absolute difference 0.000 of 255), as they are between
+  two renders on main; the files differ only in their container's metadata. Time to make the
+  clip: 6.4 s on the branch against 6.5 s with the 0.10.0 release, 45 ms against 48 ms a frame.
+  An earlier comparison against the 0.10.0 release differed by about 1–2 of 255, from rendering
+  changes on main since 0.10.0, not from the writer.
+- **Saving, on copies only** (a temporary test, not committed, in `/Volumes/StudioData`):
+  - A project written by main, opened, edited and saved by the branch, then read by main:
+    the edit reads back and the rest of the scenario is unchanged.
+  - On a 40 MB APFS disk image filled to about 1 MB free, a save that needs 5 MB fails with
+    "there isn’t enough space" (Cocoa error 640), and the package on the image then reads exactly
+    as before the save. No partial files were left beside it.
+  - These drive `packageWrapper(existing:)` and `FileWrapper.write(…, options: .atomic,
+    originalContentsURL:)`, as a document save does. SwiftUI's own coordinated save and its
+    error sheet in the app were not exercised: I had no access to drive the app.
+- `CLOUD-REPORT.md` is on main since the trial merge (5203fe32). It stays on this branch for
+  review; it should be dropped from main's tree when this branch is merged.
+
+### `cloud/swift-6-4` on top (`cloud/studio-check-64`)
+
+The five Swift 6.4 commits cherry-picked cleanly onto this branch.
+
+- `make build-strict`: no warnings. 1,141 model tests and 683 core tests pass.
+- 511 of 512 app tests pass. `RunTimelineTests.aTimelineSpansTheRunWithinItsBudget` failed once,
+  with the Mac's load average at 40–66: the recorder never doubled its interval and used 35.9 kB
+  against an 8 kB budget. It passed twice when run alone. The branch does not touch the timeline;
+  the recorder widens its interval only once its writer has finished a frame
+  (`RunTimeline.swift`, `writer.progress`), and on a very busy Mac the writer can finish none
+  before the run ends. This is a load-dependent flake on main too, not a regression; it is left
+  for a separate fix.
+- **Span on Apple silicon.** The same stencil (`span-vs-pointers.swift`, `swiftc -O`, Swift
+  6.4.4) on the Studio, load average about 20: 0.072–0.081 s with unsafe buffers against
+  0.111–0.122 s with `MutableSpan`, over six runs each, with bit-identical results. Spans are
+  about 55 % slower here, more than on Linux, so the kernels keep their unsafe buffers.
