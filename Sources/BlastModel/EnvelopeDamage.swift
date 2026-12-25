@@ -564,11 +564,16 @@ public enum EnvelopeDamageAssessment {
         let built = owners.map(constructions)
         // Each building's glass strength over the flaw model's median, 1 unless drawn.
         let strengths = owners.map { glassStrength?($0) ?? 1 }
-        var judged = [EnvelopeBuildingDamage?](repeating: nil, count: owners.count)
-        judged.withUnsafeMutableBufferPointer { out in
-            concurrently(iterations: owners.count) { n in out[n] = building(n) }
+        // Every building's components, their SDOF responses answered on the GPU in one batch where
+        // `BOMBCAD_SDOF_GPU` installed it (`SDOFBatch`; run twice then, so only what is fixed above
+        // goes in), else each on the CPU.
+        return SDOFBatch.judged {
+            var judged = [EnvelopeBuildingDamage?](repeating: nil, count: owners.count)
+            judged.withUnsafeMutableBufferPointer { out in
+                concurrently(iterations: owners.count) { n in out[n] = building(n) }
+            }
+            return judged.map { $0! }
         }
-        return judged.map { $0! }
 
         func building(_ n: Int) -> EnvelopeBuildingDamage {
             let owner = owners[n]

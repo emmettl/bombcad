@@ -193,135 +193,142 @@ extension FacadeLoadSurrogate {
         // Each building's chances, and with `keepDraws` its draws.
         var results = [(chance: StructureChance, draws: [StructureDraw])?](
             repeating: nil, count: owners.count)
+        // Its draws' responses answered on the GPU in batches where `BOMBCAD_SDOF_GPU` installed it
+        // (`SDOFBatch`): the screening first, then the draws of what it let through.
         _ = SDOFResponseMemo.remembering {
-            results.withUnsafeMutableBufferPointer { out in
-                concurrently(iterations: owners.count) { b in
-                    let construction = built[b]
-                    // Against runs, which judge every wall at its nominal strength, none.
-                    let wallSD = strengthScatter ? strengthLogSD(construction.walls) : 0
-                    let roofSD = strengthScatter ? strengthLogSD(construction.roof) : 0
-                    // The calibration for what its walls are built of, unless given.
-                    let calibrated = structureCalibration(walls: construction.walls, learned: learnedPeaks)
-                    let factors = loadFactor ?? (calibrated.walls.peak, calibrated.roof.peak)
-                    let scales = scatterScale ?? (calibrated.walls.scatter, calibrated.roof.scatter)
-                    // The impulse's own factor over the peak's: given, or the calibration's unless a
-                    // load factor is given (then 1, both alike).
-                    let ratios =
-                        impulseRatio
-                        ?? (loadFactor != nil
-                            ? (1, 1)
-                            : (
-                                calibrated.walls.impulse / calibrated.walls.peak,
-                                calibrated.roof.impulse / calibrated.roof.peak
-                            ))
-                    // Those that could be damaged at the scatters' high ends and the largest yield.
-                    let possible = members[b].filter { n in
-                        let component = estimate.components[n]
-                        let z = estimate.features[n].distanceM / cbrt(largest)
-                        let scatter = uncertainty.scatter(atZ: z)
-                        let roof = component.kind == .roof
-                        let weak = exp(2.5 * (roof ? roofSD : wallSD)) * (roof ? factors.roof : factors.walls)
-                        let scale = 2.5 * (roof ? scales.roof : scales.walls)
-                        // With the model's own scatter, the widest of either at any distance (a
-                        // drawn yield moves the strip's band).
-                        var peakSD = scatter?.peak ?? 0
-                        if scatter != nil, let own = estimate.features[n].learnedPeakScatter,
-                            let sd = own.map(\.peak).max()
-                        {
-                            peakSD = max(peakSD, sd)
-                        }
-                        return level(
-                            n, construction: construction, building: b, mass: largest,
-                            peak: exp(scale * peakSD) * weak,
-                            impulse: exp(scale * (scatter?.impulse ?? 0)) * weak
-                                * max(roof ? ratios.roof : ratios.walls, 1)) > 0
-                    }
-                    guard !possible.isEmpty else {
-                        out[b] = (
-                            StructureChance(owner: owners[b]),
-                            keepDraws ? Array(repeating: StructureDraw(walls: 0, roof: 0), count: draws) : []
-                        )
-                        return
-                    }
-                    let anyOwn = possible.contains { estimate.features[$0].learnedPeakScatter != nil }
-                    var counts = [Double](repeating: 0, count: 3)
-                    var mine: [StructureDraw] = []
-                    for k in 0..<draws {
-                        let mass = masses[k]
-                        let wallWeak = exp(
-                            -wallSD * uncertainty.normal(5, k, ownerSeeds[b], draws: draws))
-                        let roofWeak = exp(
-                            -roofSD * uncertainty.normal(6, k, ownerSeeds[b], draws: draws))
-                        var worstWall = 0
-                        var worstRoof = 0
-                        var errorsOf: [Int: SIMD2<Double>] = [:]
-                        // Each side's draw of the peak's error, standard normal, for the strips
-                        // given the model's own scatter.
-                        var normalOf: [Int: Double] = [:]
-                        for n in possible {
+            SDOFBatch.judged {
+                results.withUnsafeMutableBufferPointer { out in
+                    concurrently(iterations: owners.count) { b in
+                        let construction = built[b]
+                        // Against runs, which judge every wall at its nominal strength, none.
+                        let wallSD = strengthScatter ? strengthLogSD(construction.walls) : 0
+                        let roofSD = strengthScatter ? strengthLogSD(construction.roof) : 0
+                        // The calibration for what its walls are built of, unless given.
+                        let calibrated = structureCalibration(
+                            walls: construction.walls, learned: learnedPeaks)
+                        let factors = loadFactor ?? (calibrated.walls.peak, calibrated.roof.peak)
+                        let scales = scatterScale ?? (calibrated.walls.scatter, calibrated.roof.scatter)
+                        // The impulse's own factor over the peak's: given, or the calibration's unless a
+                        // load factor is given (then 1, both alike).
+                        let ratios =
+                            impulseRatio
+                            ?? (loadFactor != nil
+                                ? (1, 1)
+                                : (
+                                    calibrated.walls.impulse / calibrated.walls.peak,
+                                    calibrated.roof.impulse / calibrated.roof.peak
+                                ))
+                        // Those that could be damaged at the scatters' high ends and the largest yield.
+                        let possible = members[b].filter { n in
                             let component = estimate.components[n]
+                            let z = estimate.features[n].distanceM / cbrt(largest)
+                            let scatter = uncertainty.scatter(atZ: z)
                             let roof = component.kind == .roof
-                            // The side's scatter, shared by its strips (a roof its own).
-                            let group = roof ? 6 : component.axis * 2 + (component.outward > 0 ? 1 : 0)
-                            let errors =
-                                errorsOf[group]
-                                ?? {
-                                    let z = estimate.features[n].distanceM / cbrt(mass)
-                                    guard let scatter = uncertainty.scatter(atZ: z) else { return .zero }
-                                    let item = ownerSeeds[b] &+ UInt64(group)
-                                    let a = uncertainty.loadNormal(
-                                        uncertainty.normal(3, k, item, draws: draws), which: 0, k,
-                                        draws: draws,
-                                        peakSD: scatter.peak)
-                                    let c = uncertainty.loadNormal(
-                                        uncertainty.normal(4, k, item, draws: draws), which: 1, k,
-                                        draws: draws,
-                                        peakSD: scatter.peak)
-                                    if anyOwn { normalOf[group] = a }
-                                    let r = scatter.correlation
-                                    let scale = roof ? scales.roof : scales.walls
-                                    return scale
-                                        * SIMD2(
-                                            scatter.peak * a,
-                                            scatter.impulse * (r * a + (1 - r * r).squareRoot() * c))
-                                }()
-                            errorsOf[group] = errors
-                            // The model's own scatter for its peak, the side's same draw: the
-                            // impulse's error, still the surrogate's, as without it.
-                            var peakError = errors.x
-                            if let own = estimate.features[n].learnedPeakScatter, let a = normalOf[group],
-                                let sd = LearnedField.Scatter.peak(
-                                    own, atZ: estimate.features[n].distanceM / cbrt(mass))
+                            let weak =
+                                exp(2.5 * (roof ? roofSD : wallSD)) * (roof ? factors.roof : factors.walls)
+                            let scale = 2.5 * (roof ? scales.roof : scales.walls)
+                            // With the model's own scatter, the widest of either at any distance (a
+                            // drawn yield moves the strip's band).
+                            var peakSD = scatter?.peak ?? 0
+                            if scatter != nil, let own = estimate.features[n].learnedPeakScatter,
+                                let sd = own.map(\.peak).max()
                             {
-                                peakError = (roof ? scales.roof : scales.walls) * sd * a
+                                peakSD = max(peakSD, sd)
                             }
-                            let weak = roof ? roofWeak * factors.roof : wallWeak * factors.walls
-                            let reached = level(
-                                n, construction: construction, building: b, mass: mass,
-                                peak: exp(peakError) * weak,
-                                impulse: exp(errors.y) * weak * (roof ? ratios.roof : ratios.walls))
-                            if roof {
-                                worstRoof = max(worstRoof, reached)
-                            } else {
-                                worstWall = max(worstWall, reached)
+                            return level(
+                                n, construction: construction, building: b, mass: largest,
+                                peak: exp(scale * peakSD) * weak,
+                                impulse: exp(scale * (scatter?.impulse ?? 0)) * weak
+                                    * max(roof ? ratios.roof : ratios.walls, 1)) > 0
+                        }
+                        guard !possible.isEmpty else {
+                            out[b] = (
+                                StructureChance(owner: owners[b]),
+                                keepDraws
+                                    ? Array(repeating: StructureDraw(walls: 0, roof: 0), count: draws) : []
+                            )
+                            return
+                        }
+                        let anyOwn = possible.contains { estimate.features[$0].learnedPeakScatter != nil }
+                        var counts = [Double](repeating: 0, count: 3)
+                        var mine: [StructureDraw] = []
+                        for k in 0..<draws {
+                            let mass = masses[k]
+                            let wallWeak = exp(
+                                -wallSD * uncertainty.normal(5, k, ownerSeeds[b], draws: draws))
+                            let roofWeak = exp(
+                                -roofSD * uncertainty.normal(6, k, ownerSeeds[b], draws: draws))
+                            var worstWall = 0
+                            var worstRoof = 0
+                            var errorsOf: [Int: SIMD2<Double>] = [:]
+                            // Each side's draw of the peak's error, standard normal, for the strips
+                            // given the model's own scatter.
+                            var normalOf: [Int: Double] = [:]
+                            for n in possible {
+                                let component = estimate.components[n]
+                                let roof = component.kind == .roof
+                                // The side's scatter, shared by its strips (a roof its own).
+                                let group = roof ? 6 : component.axis * 2 + (component.outward > 0 ? 1 : 0)
+                                let errors =
+                                    errorsOf[group]
+                                    ?? {
+                                        let z = estimate.features[n].distanceM / cbrt(mass)
+                                        guard let scatter = uncertainty.scatter(atZ: z) else { return .zero }
+                                        let item = ownerSeeds[b] &+ UInt64(group)
+                                        let a = uncertainty.loadNormal(
+                                            uncertainty.normal(3, k, item, draws: draws), which: 0, k,
+                                            draws: draws,
+                                            peakSD: scatter.peak)
+                                        let c = uncertainty.loadNormal(
+                                            uncertainty.normal(4, k, item, draws: draws), which: 1, k,
+                                            draws: draws,
+                                            peakSD: scatter.peak)
+                                        if anyOwn { normalOf[group] = a }
+                                        let r = scatter.correlation
+                                        let scale = roof ? scales.roof : scales.walls
+                                        return scale
+                                            * SIMD2(
+                                                scatter.peak * a,
+                                                scatter.impulse * (r * a + (1 - r * r).squareRoot() * c))
+                                    }()
+                                errorsOf[group] = errors
+                                // The model's own scatter for its peak, the side's same draw: the
+                                // impulse's error, still the surrogate's, as without it.
+                                var peakError = errors.x
+                                if let own = estimate.features[n].learnedPeakScatter, let a = normalOf[group],
+                                    let sd = LearnedField.Scatter.peak(
+                                        own, atZ: estimate.features[n].distanceM / cbrt(mass))
+                                {
+                                    peakError = (roof ? scales.roof : scales.walls) * sd * a
+                                }
+                                let weak = roof ? roofWeak * factors.roof : wallWeak * factors.walls
+                                let reached = level(
+                                    n, construction: construction, building: b, mass: mass,
+                                    peak: exp(peakError) * weak,
+                                    impulse: exp(errors.y) * weak * (roof ? ratios.roof : ratios.walls))
+                                if roof {
+                                    worstRoof = max(worstRoof, reached)
+                                } else {
+                                    worstWall = max(worstWall, reached)
+                                }
+                            }
+                            counts[0] += worstWall >= EnvelopeDamageLevel.moderate.rawValue ? 1 : 0
+                            counts[1] += worstWall >= EnvelopeDamageLevel.heavy.rawValue ? 1 : 0
+                            counts[2] += worstRoof >= EnvelopeDamageLevel.moderate.rawValue ? 1 : 0
+                            if keepDraws {
+                                mine.append(
+                                    StructureDraw(
+                                        walls: UInt8(clamping: worstWall), roof: UInt8(clamping: worstRoof)))
                             }
                         }
-                        counts[0] += worstWall >= EnvelopeDamageLevel.moderate.rawValue ? 1 : 0
-                        counts[1] += worstWall >= EnvelopeDamageLevel.heavy.rawValue ? 1 : 0
-                        counts[2] += worstRoof >= EnvelopeDamageLevel.moderate.rawValue ? 1 : 0
-                        if keepDraws {
-                            mine.append(
-                                StructureDraw(
-                                    walls: UInt8(clamping: worstWall), roof: UInt8(clamping: worstRoof)))
-                        }
+                        let d = Double(draws)
+                        out[b] = (
+                            StructureChance(
+                                owner: owners[b], wallsModerate: counts[0] / d, wallsHeavy: counts[1] / d,
+                                roofModerate: counts[2] / d),
+                            mine
+                        )
                     }
-                    let d = Double(draws)
-                    out[b] = (
-                        StructureChance(
-                            owner: owners[b], wallsModerate: counts[0] / d, wallsHeavy: counts[1] / d,
-                            roofModerate: counts[2] / d),
-                        mine
-                    )
                 }
             }
         }

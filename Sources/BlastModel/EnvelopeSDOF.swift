@@ -247,7 +247,20 @@ public struct SDOFSystem: Codable, Hashable, Sendable {
         return integrate(pressures: pressures, step: step, tail: tail, watch: watch)
     }
 
-    func integrate(pressures: [Double], step: Double, tail: Double, watch: Double?) -> SDOFResponse {
+    /// How `integrate` steps a load of `bins` bins `step` s long, followed for `tail` elastic
+    /// periods after it: its substeps a bin, the substep h (s), the steps under load and in all,
+    /// its elastic period (s) and its viscous damping (Pa s/m). The GPU's batch (`SDOFBatch`)
+    /// takes the same, so that both take the same steps.
+    package struct Stepping: Sendable {
+        package var substeps: Int
+        package var h: Double
+        package var loaded: Int
+        package var total: Int
+        package var period: Double
+        package var damping: Double
+    }
+
+    package func stepping(bins: Int, step: Double, tail: Double) -> Stepping {
         precondition(step > 0 && tail >= 0)
         let period = period
         // Velocity Verlet is stable below T/π; T/200 keeps the closed-form cases in the tests
@@ -266,8 +279,20 @@ public struct SDOFSystem: Codable, Hashable, Sendable {
         let shortest = smaller(period, 2 * .pi * (loadMassElastic * massPerArea / steepest).squareRoot())
         let substeps = max(1, Int((step / (shortest / 200)).rounded(.up)))
         let h = step / Double(substeps)
+        let damping = 2 * dampingRatio * (loadMassElastic * massPerArea * stiffness).squareRoot()
+        let loaded = bins * substeps
+        return Stepping(
+            substeps: substeps, h: h, loaded: loaded, total: loaded + Int((tail * period / h).rounded(.up)),
+            period: period, damping: damping)
+    }
+
+    func integrate(pressures: [Double], step: Double, tail: Double, watch: Double?) -> SDOFResponse {
+        let stepping = stepping(bins: pressures.count, step: step, tail: tail)
+        let period = stepping.period
+        let substeps = stepping.substeps
+        let h = stepping.h
         let k = stiffness
-        let damping = 2 * dampingRatio * (loadMassElastic * massPerArea * k).squareRoot()
+        let damping = stepping.damping
         var x = 0.0
         var v = 0.0
         var permanent = 0.0  // R = k (x − permanent) while elastic
@@ -338,8 +363,8 @@ public struct SDOFSystem: Codable, Hashable, Sendable {
         func acceleration(_ p: Double, _ r: Double, _ v: Double) -> Double {
             (p - r - damping * v) / (loadMass() * massPerArea)
         }
-        let loaded = pressures.count * substeps
-        let total = loaded + Int((tail * period / h).rounded(.up))
+        let loaded = stepping.loaded
+        let total = stepping.total
         var r = 0.0
         var lowestAfterPeak = 0.0
         // A while loop, not `for n in 0..<total`: unspecialised in a debug build, the range's
@@ -454,7 +479,36 @@ public final class SDOFResponseMemo: @unchecked Sendable {
     private static let shardCount = 64
     private let shards = (0..<SDOFResponseMemo.shardCount).map { _ in Shard() }
 
-    public init() {}
+    public init() { parent = nil }
+
+    /// A memo of its own that also answers with what `parent` remembers, and never changes it
+    /// (`SDOFBatch.judged`, whose collecting must not hand stand-ins to others using `parent`).
+    init(parent: SDOFResponseMemo?) {
+        self.parent = parent
+    }
+
+    private let parent: SDOFResponseMemo?
+
+    /// The response remembered for `key` here or in a parent, if any.
+    func known(_ key: Key) -> SDOFResponse? {
+        let shard = shards[abs(key.hashValue % Self.shardCount)]
+        shard.lock.lock()
+        let here = shard.responses[key]
+        shard.lock.unlock()
+        return here ?? parent?.known(key)
+    }
+
+    /// Remembers everything `other` remembers of its own (not its parent's).
+    func absorb(_ other: SDOFResponseMemo) {
+        for (mine, theirs) in zip(shards, other.shards) {
+            theirs.lock.lock()
+            let responses = theirs.responses
+            theirs.lock.unlock()
+            mine.lock.lock()
+            mine.responses.merge(responses) { kept, _ in kept }
+            mine.lock.unlock()
+        }
+    }
 
     /// Responses integrated, and found remembered.
     public private(set) var misses = 0
@@ -463,7 +517,7 @@ public final class SDOFResponseMemo: @unchecked Sendable {
     func response(_ key: Key, _ make: () -> SDOFResponse) -> SDOFResponse {
         let shard = shards[abs(key.hashValue % Self.shardCount)]
         shard.lock.lock()
-        if let known = shard.responses[key] {
+        if let known = shard.responses[key] ?? parent?.known(key) {
             shard.lock.unlock()
             Self.countLock.lock()
             hits += 1
@@ -471,6 +525,18 @@ public final class SDOFResponseMemo: @unchecked Sendable {
             return known
         }
         shard.lock.unlock()
+        collectLock.lock()
+        if collecting != nil {
+            // Noted for the batch, not integrated: a response at rest stands in for it, and is not
+            // remembered (`collect`).
+            collecting!.insert(key)
+            collectLock.unlock()
+            return SDOFResponse(
+                yieldDeflection: key.system.backbone[0].x,
+                equivalentElasticDeflection: key.system.equivalentElasticDeflection, period: key.system.period
+            )
+        }
+        collectLock.unlock()
         let made = make()
         shard.lock.lock()
         shard.responses[key] = made
@@ -483,6 +549,43 @@ public final class SDOFResponseMemo: @unchecked Sendable {
 
     private static let countLock = NSLock()
     private static let key = "BombCAD.SDOFResponseMemo"
+
+    /// The keys asked for and not remembered while `collect` runs; nil otherwise.
+    private var collecting: Set<Key>?
+    private let collectLock = NSLock()
+
+    /// Whether `collect` is running on this memo.
+    var isCollecting: Bool {
+        collectLock.lock()
+        defer { collectLock.unlock() }
+        return collecting != nil
+    }
+
+    /// `body` run with this memo active, integrating nothing: each response it asks for that is
+    /// not remembered is noted and answered by a response at rest (no deflection, no loss), which
+    /// is not remembered. Its result, and the systems and loads noted, each once, in no particular
+    /// order (`SDOFBatch`): the batch's answers do not depend on it. The result stands only where
+    /// nothing was noted, every response then being one remembered.
+    func collect<T>(_ body: () -> T) -> (T, [Key]) {
+        collectLock.lock()
+        precondition(collecting == nil, "collect is not reentrant")
+        collecting = []
+        collectLock.unlock()
+        let result = Self.remembering(in: self, body).0
+        collectLock.lock()
+        let keys = collecting!
+        collecting = nil
+        collectLock.unlock()
+        return (result, Array(keys))
+    }
+
+    /// Remembers `response` for `key`, as if it had been integrated.
+    func store(_ key: Key, _ response: SDOFResponse) {
+        let shard = shards[abs(key.hashValue % Self.shardCount)]
+        shard.lock.lock()
+        shard.responses[key] = response
+        shard.lock.unlock()
+    }
 
     /// The memo `remembering` set on this thread, or on the thread that handed this one its work
     /// through `concurrently`; nil elsewhere, so concurrent callers never share one.
