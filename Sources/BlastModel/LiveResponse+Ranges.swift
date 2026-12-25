@@ -9,7 +9,7 @@
 extension LiveResponse.TrainingRanges {
     /// The built-in weights' ranges (`forBuiltInWeights`).
     public static let builtIn = LiveResponse.TrainingRanges(
-        weightsSHA256: "ed243c62a9795f9b49b45739fbcc50d61c202c47f458210cc17f281dbd100515",
+        weightsSHA256: "079580703cd5b89d441f95727a92eb3121cc8ce22a4f6041e5657871748730d9",
         thrownSHA256: "ccc8a19d62718343d48e5e60d90848aa43b0f1111e251ecff46634a9a4e0e3e7",
         networks: [
             "component": Network(

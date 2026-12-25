@@ -4052,6 +4052,40 @@ networks are retrained, and passes again with `BOMBCAD_SHEET_PULLOFF_FROM_PLANE`
 Limitations: it covers the component network's levels only, not the glass or walls networks'
 chances, and one small scene on 2 m cells. A rule change that moves only rare loads could pass.
 
+### Retrained for the sheet pull-off (25 December 2026)
+
+The component network was retrained on the new rule, the glass and walls networks kept to the
+byte. The 63 pieces of pack-e were made again with `scenebench response-data --no-glass --draws 2`
+on the trial branch, each with the same scene, seed, frames and cells as before. The inputs came out
+identical to pack-e's, row for row (16,576,406 component rows); 1,689 labels moved, all on sheeted
+roofs and walls. The network was trained as round 6's was (`train_response.py --units component
+--keep` round 6's `nets.pt`, the same widths, 40 epochs, seed 1), on the Studio's GPU in about
+7 minutes. On the held-out rows it gives the level exactly on 99.76% (98.38% where damaged; round 6
+had 99.76% and 98.43% on the old labels), and the broken glass flag on 99.91%. It was built in
+with `embed_response.py --only component`, then `--add` the three-band glass and walls weights,
+the broken threshold kept at −1.0; the training ranges are unchanged, since the inputs are, and
+name the new weights' SHA-256.
+
+Against the CPU's rules (`LiveResponseAgreementTests`), by group:
+
+| Group | Rows | Level exact | Within one | Network lower |
+|---|---|---|---|---|
+| Roof, sheeting | 600 | 99.7% | 100% | 1 |
+| Roof, concrete | 600 | 99.8% | 100% | 1 |
+| Roof, timber (CLT) | 300 | 99.0% | 100% | 3 |
+| Wall, sheeting | 1,200 | 99.1% | 99.7% | 2 |
+| Wall, concrete | 1,200 | 99.7% | 100% | 1 |
+| Wall, blockwork | 1,200 | 99.3% | 100% | 3 |
+| Wall, masonry | 1,200 | 99.4% | 99.4% | 1 |
+| Wall, timber (CLT) | 1,200 | 99.5% | 100% | 2 |
+
+The sheeted roofs go from 97.7% exact, with the network lower on 13 rows, to 99.7% and 1. The
+range and fallback suites pass. `blastbench adblast --envelope` does not use the networks and reads
+as in [profiled sheeting](profiled-sheeting.md#against-adblasts-cladding-as-an-envelope).
+
+Limitations: one seed only, so the seeds' spread (about 1.5% on the follow limit) was not measured
+again; the glass network was not retrained, since its rows do not depend on the pull-off.
+
 ## Not done yet
 
 - **The selector for the field models** ([choosing the next runs](#choosing-the-next-runs-where-the-models-are-least-sure-2-november-2026)):
