@@ -159,15 +159,15 @@ struct OutcomeSpreadTests {
     }
 }
 
-/// A shared load error (emmettl/bombcad-work#120; docs/outcome-spread.md): an option, off by default,
+/// A shared load error (emmettl/bombcad-work#120; docs/outcome-spread.md): 0.06 by default since 25 December 2026,
 /// that draws part of every side's load scatter once for the whole district.
-@Suite("A shared load error: off by default, each side's scatter kept, the district's totals together")
+@Suite("A shared load error: 0.06 by default, each side's scatter kept, the district's totals together")
 struct SharedLoadErrorTests {
-    @Test("Off by default, and off leaves every side's own normal as it was")
+    @Test("0.06 by default, and off leaves every side's own normal as it was")
     func off() {
         let u = FacadeLoadSurrogate.Uncertainty()
         if ProcessInfo.processInfo.environment["BOMBCAD_SHARED_LOAD_SD"] == nil {
-            #expect(u.sharedLoadLogSD == 0)
+            #expect(u.sharedLoadLogSD == 0.06)
         }
         var none = u
         none.sharedLoadLogSD = 0

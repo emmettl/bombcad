@@ -76,7 +76,8 @@ shows which buildings break changing from one draw to the next, not how much bre
 - **Independent draws understate a shared error.** By default each side's load error is drawn on
   its own. A real error of the estimate is partly shared across a district (the same wave, the same
   fit), so with the yield known the spread of the district's totals shown here is likely too narrow.
-  A shared load error is built as an option, off by default ([below](#a-shared-load-error-an-option-25-december-2026)).
+  A shared load error was built as an option and adopted at 0.06 on 25 December 2026
+  ([below](#a-shared-load-error-an-option-25-december-2026)).
 - **Glass and walls move together only through the yield and strengths.** Within one draw a side's
   load error is drawn separately for its glass and for its walls, as the chances always have been,
   so a side can break its glass at the low end of its load and damage its walls at the high end.
@@ -151,6 +152,14 @@ Because the chances' digits change (a different draw), a change of default would
 full check, not the bit-identical digests; the live response's networks need no retraining, since
 the chances they learned are unchanged in expectation. The default is the user's decision.
 
+### Adopted at 0.06 (25 December 2026)
+
+The user chose to turn it on at 0.06. `Uncertainty.sharedLoadDefault` is 0.06 and every uncertainty
+made with the default takes it; `BOMBCAD_SHARED_LOAD_SD=0` turns it off, and another value sets it.
+The chances' digits move by the amounts in the table above, so the change lands with the full check
+rather than the bit-identical digests. The figures earlier on this page (the square's 200–240 m and
+so on) were measured before it, with it off.
+
 ## Where it is
 
 - `Sources/BlastModel/OutcomeSpread.swift`: the outcomes, their ranking, colours and words.
@@ -165,6 +174,5 @@ the chances they learned are unchanged in expectation. The default is the user's
 ## Next
 
 - See it on a real screen, and time a full look with and without the draws on the Studio.
-- Decide whether the shared load error is turned on, at 0.06 (above).
 - The issue's other half, a generative model of whole outcomes, waits on the learned field
   (emmettl/bombcad-work#33), as the issue says.
