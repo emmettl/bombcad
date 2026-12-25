@@ -124,3 +124,22 @@ Sources: Apple's documentation for `ReadableDocument`, `WritableDocument`,
 `DocumentGroup`, `UndoManager.registerUndo(withTarget:handler:)` and
 `fileExporter(isPresented:item:…)`. Also the macOS 27 release notes, Apple's "What's new in
 Swift" page, and WWDC26 sessions 233, 324 and 330.
+
+## Studio build (25 December 2026)
+
+Rebased onto main at 5203fe32 (cleanly, as `cloud/studio-check-27`) and built with
+`make build-strict` on the Studio (macOS 27.3.1, SDK 27.3). It fails; nothing was merged.
+
+- **Error:** `NewDistrictView.swift:577`, `newDocument(preview.document)`. With `ProjectDocument`
+  no longer a `FileDocument`, `NewDocumentAction` needs a `ReadableDocument` instance, a
+  `ProjectFile`; `ContentView.swift:178` (`newDocument(imported)`) makes the same call. A
+  `ProjectFile` can be made only from a `URLDocumentConfiguration`, which has no public
+  initialiser in the SDK, and the window reads its `fileURL` (`ProjectFile.swift:84`), so the
+  fix needs a design choice: how a window opened from New District or a JSON import gets its file's
+  URL once saved.
+- **Warnings that fail the strict build:** `Sources/BlastRender/Quarry/QuarryClip.swift` (on main
+  since this branch was cut) uses `AVAssetWriterInputPixelBufferAdaptor`, `add(_:)`,
+  `startWriting()`, `expectsMediaDataInRealTime` and `isReadyForMoreMediaData`, all deprecated in
+  macOS 27 in favour of the writer's input receivers and their async `append`. Moving to them
+  changes how the hillside clips are written and needs a clip rendered to check.
+- The build stopped at BombCAD's first failing file, so other errors there may follow.
