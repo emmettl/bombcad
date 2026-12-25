@@ -138,6 +138,35 @@ extension FacadeLoadSurrogate {
             }
         }
 
+        /// The standard deviation of the logarithm of the peak's error that every building side in the
+        /// district shares in a draw (emmettl/bombcad-work#120; docs/outcome-spread.md, "A shared load
+        /// error"), an option: 0, the default, draws each side's error on its own, as always. Above 0,
+        /// that share of each side's load scatter is drawn once a draw for the whole district (the
+        /// glass's and the walls' alike) and the rest for the side, so that each side's own error is
+        /// spread as before, and its chances with it, but the district's totals move together. Its
+        /// share of the variance is (this / the band's peak scatter)², at most all of it; the impulse
+        /// takes the same share. `BOMBCAD_SHARED_LOAD_SD` sets it where an uncertainty is made with
+        /// the default.
+        public var sharedLoadLogSD = Uncertainty.sharedLoadOption
+
+        /// `BOMBCAD_SHARED_LOAD_SD`, or 0.
+        public static let sharedLoadOption: Double = {
+            guard let text = ProcessInfo.processInfo.environment["BOMBCAD_SHARED_LOAD_SD"],
+                let value = Double(text), value.isFinite, value > 0
+            else { return 0 }
+            return value
+        }()
+
+        /// A side's standard normal `own` for its load scatter's peak (`which` 0) or impulse (1) in
+        /// draw `k` of `draws`, with `sharedLoadLogSD`'s share drawn for the whole district instead,
+        /// in a band whose peak scatter is `peakSD`: still a standard normal. `own` itself with none.
+        func loadNormal(_ own: Double, which: UInt64, _ k: Int, draws: Int, peakSD: Double) -> Double {
+            guard sharedLoadLogSD > 0, peakSD > 0 else { return own }
+            let share = min(1, (sharedLoadLogSD / peakSD) * (sharedLoadLogSD / peakSD))
+            let common = normal(7 + which, k, 0x5EED_D157_7AC7, draws: draws)
+            return share.squareRoot() * common + (1 - share).squareRoot() * own
+        }
+
         /// No scatter at all: the first look's own answer, drawn once.
         public static let none = Uncertainty(strengthLogSD: 0, loadScatter: [], samples: 1)
 
@@ -367,9 +396,15 @@ extension FacadeLoadSurrogate {
                         // the model's own scatter (`Features.learnedPeakScatter`); 0 with none.
                         var normal = 0.0
                         if let scatter = uncertainty.scatter(atZ: middle / cbrt(mass)) {
-                            let a = uncertainty.normal(3, k, side.sideKey, draws: draws)
+                            let a = uncertainty.loadNormal(
+                                uncertainty.normal(3, k, side.sideKey, draws: draws), which: 0, k,
+                                draws: draws,
+                                peakSD: scatter.peak)
                             normal = a
-                            let b = uncertainty.normal(4, k, side.sideKey, draws: draws)
+                            let b = uncertainty.loadNormal(
+                                uncertainty.normal(4, k, side.sideKey, draws: draws), which: 1, k,
+                                draws: draws,
+                                peakSD: scatter.peak)
                             let r = scatter.correlation
                             errors = SIMD2(
                                 scatter.peak * a, scatter.impulse * (r * a + (1 - r * r).squareRoot() * b))

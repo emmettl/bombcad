@@ -158,3 +158,85 @@ struct OutcomeSpreadTests {
         #expect(look.spread == nil)
     }
 }
+
+/// A shared load error (emmettl/bombcad-work#120; docs/outcome-spread.md): an option, off by default,
+/// that draws part of every side's load scatter once for the whole district.
+@Suite("A shared load error: off by default, each side's scatter kept, the district's totals together")
+struct SharedLoadErrorTests {
+    @Test("Off by default, and off leaves every side's own normal as it was")
+    func off() {
+        let u = FacadeLoadSurrogate.Uncertainty()
+        if ProcessInfo.processInfo.environment["BOMBCAD_SHARED_LOAD_SD"] == nil {
+            #expect(u.sharedLoadLogSD == 0)
+        }
+        var none = u
+        none.sharedLoadLogSD = 0
+        for k in 0..<20 {
+            let own = none.normal(3, k, 42, draws: 20)
+            #expect(none.loadNormal(own, which: 0, k, draws: 20, peakSD: 0.2) == own)
+        }
+    }
+
+    @Test("Its share of the variance: none, some, and all where it reaches the band's own scatter")
+    func share() {
+        var u = FacadeLoadSurrogate.Uncertainty(samples: 400)
+        u.sharedLoadLogSD = 0.3
+        // All of it: two sides take the same normal in each draw.
+        for k in 0..<10 {
+            let a = u.loadNormal(u.normal(3, k, 1, draws: 400), which: 0, k, draws: 400, peakSD: 0.2)
+            let b = u.loadNormal(u.normal(3, k, 2, draws: 400), which: 0, k, draws: 400, peakSD: 0.2)
+            #expect(abs(a - b) < 1e-12)
+        }
+        // A quarter of the variance (0.1 of 0.2): sides correlated by about a quarter, each still unit.
+        u.sharedLoadLogSD = 0.1
+        let n = 4_000
+        u.samples = n
+        var (sa, sb, sab, saa, sbb) = (0.0, 0.0, 0.0, 0.0, 0.0)
+        for k in 0..<n {
+            let a = u.loadNormal(u.normal(3, k, 1, draws: n), which: 0, k, draws: n, peakSD: 0.2)
+            let b = u.loadNormal(u.normal(3, k, 2, draws: n), which: 0, k, draws: n, peakSD: 0.2)
+            sa += a
+            sb += b
+            sab += a * b
+            saa += a * a
+            sbb += b * b
+        }
+        let m = Double(n)
+        let correlation =
+            (sab / m - sa / m * sb / m)
+            / ((saa / m - sa * sa / m / m) * (sbb / m - sb * sb / m / m)).squareRoot()
+        #expect(abs(correlation - 0.25) < 0.05, "\(correlation)")
+        #expect(abs(saa / m - 1) < 0.08)
+    }
+
+    @Test("On: each side's chances about as they were, the district's totals spread wider")
+    func widens() throws {
+        let scene = try OutcomeSpreadTests.row()
+        var known = OutcomeSpreadTests.uncertainty
+        known.yieldLogSD = 0
+        known.samples = 60
+        func look(_ shared: Double) -> FacadeLoadSurrogate.Prepared.Look {
+            var u = known
+            u.sharedLoadLogSD = shared
+            return FacadeLoadSurrogate.Prepared(scene: scene, cellSize: 2).look(
+                charge: scene.charge.position, mass: 100,
+                constructions: { scene.envelopeConstruction(for: $0) },
+                uncertainty: u, spread: 5)
+        }
+        let off = look(0)
+        let on = look(0.15)
+        // The same sides; each one's chance of some glass broken within Monte Carlo noise of 60 draws.
+        #expect(off.glass.map(\.owner) == on.glass.map(\.owner))
+        let moved = zip(off.glass, on.glass).map { abs($0.someBroken - $1.someBroken) }
+        #expect(moved.max()! < 0.25, "\(moved)")
+        // The district's glass, draw by draw, spreads wider.
+        func spread(_ look: FacadeLoadSurrogate.Prepared.Look) throws -> Double {
+            let severity = try #require(look.spread?.severity[.glass])
+            let mean = severity.reduce(0, +) / Double(severity.count)
+            return (severity.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(severity.count))
+                .squareRoot()
+        }
+        let (wide, narrow) = (try spread(on), try spread(off))
+        #expect(wide > 1.5 * narrow, "\(wide) against \(narrow)")
+    }
+}

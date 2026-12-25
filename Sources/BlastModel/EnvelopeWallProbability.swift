@@ -269,8 +269,14 @@ extension FacadeLoadSurrogate {
                                     let z = estimate.features[n].distanceM / cbrt(mass)
                                     guard let scatter = uncertainty.scatter(atZ: z) else { return .zero }
                                     let item = ownerSeeds[b] &+ UInt64(group)
-                                    let a = uncertainty.normal(3, k, item, draws: draws)
-                                    let c = uncertainty.normal(4, k, item, draws: draws)
+                                    let a = uncertainty.loadNormal(
+                                        uncertainty.normal(3, k, item, draws: draws), which: 0, k,
+                                        draws: draws,
+                                        peakSD: scatter.peak)
+                                    let c = uncertainty.loadNormal(
+                                        uncertainty.normal(4, k, item, draws: draws), which: 1, k,
+                                        draws: draws,
+                                        peakSD: scatter.peak)
                                     if anyOwn { normalOf[group] = a }
                                     let r = scatter.correlation
                                     let scale = roof ? scales.roof : scales.walls
