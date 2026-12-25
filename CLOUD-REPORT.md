@@ -1,82 +1,126 @@
-# Studio check, round 2: the December improvements after 0.10.0
+# Cloud report: macOS 27 baseline and the new project saving
 
-Branch `cloud/studio-check-2`, built and run on the Mac Studio (M4 Max, 36 GB, macOS 27.3.1) on
-25 December 2026. It is `cloud/integration-after-0.10.0` with `cloud/outcome-spread-120` (up to
-ef2ab3ca, the shared load error on at 0.06), `cloud/live-response-agreement` and `cloud/sdof-gpu`
-merged in, then rebased onto main at 445fe2d1 (0.10.0) as plain commits. Its tree is that of a
-straight merge of main into the merged branch, apart from this report.
+Branch `cloud/macos-27`, from main at 1e10a56, 25 December 2026. Nothing here has been built with
+Metal, AppKit or SwiftUI: the cloud box is Linux. The Studio must build and check it before it
+merges, and it should merge only **after 0.10.0 is cut**, because its release-note fragment says
+0.10.0 is the last release for macOS 15 and 26.
 
-## What was done
+## What is done
 
-- **Build.** Strict build with Metal passes. One fix: `spreadOutcomes` is `nonisolated`, as the
-  detached full estimate reads it off the main actor (f48df845's counterpart).
-- **The merges.** One conflict in code: `EnvelopeWallProbability` took both the kept draws
-  (outcome spread) and the batch of SDOF responses (`SDOFBatch.judged`).
-- **"Show other ways it could go".** Exercised offscreen on the explorer's square by a new
-  interface-review capture (`InterfaceReviewExplorerTests.spread`). The five outcomes run milder
-  to worse: glass reaches 180, 210, 220, 220 and 250 m; walls are damaged on 70, 80, 90, 98 and
-  113 buildings.
-- **The live drag retrained for the sheet pull-off.** The 63 pieces of pack-e were made again on
-  the new rule; their inputs are identical row for row and 1,689 of 16,576,406 labels moved. The
-  component network was retrained (seed 1, 40 epochs, Studio GPU), the glass and walls networks
-  kept byte for byte. `LiveResponseAgreementTests` passes: sheeted roofs 99.7% exact with the
-  network lower on 1 of 600 rows, from 97.7% and 13; every group 99.0–99.8%. Details in
-  [learned models](docs/learned-models.md#retrained-for-the-sheet-pull-off-25-december-2026).
-- **`blastbench adblast --envelope`** reads as in
-  [profiled sheeting](docs/profiled-sheeting.md#against-adblasts-cladding-as-an-envelope); it
-  does not use the networks.
-- **`BOMBCAD_SDOF_GPU` timed** on Beirut's near box: the judgement took 8.4 and 6.3 s on the CPU
-  and 11.1 and 10.9 s with the GPU's batch (load 10–18), with every building's result the same.
-  Recorded in [performance](docs/performance.md). It stays off.
+1. **d5cf6b9, minimum raised to macOS 27** (Louis agreed, 25 December 2026). `Package.swift`
+   (`.macOS("27.0")`, the string form, so it does not depend on PackageDescription naming `.v27`),
+   `Support/Info.plist` (`LSMinimumSystemVersion` 27.0), `Xcode/project.yml`, `Scripts/release.py`
+   (`MINIMUM_MACOS`) and its test, the README and `docs/using-the-app.md`, and the fragment
+   `docs/release-notes/next/macos-27.md`. iOS stays at 18 (`Support/Viewer-Info.plist`), as asked.
+2. **2f26da0, projects open and save through SwiftUI's macOS 27 document protocols.**
+   - `ProjectFile` (`Sources/BombCAD/ProjectFile.swift`) is an `@Observable` `Document`. It reads
+     with `FileWrapperDocumentReader` and writes with `FileWrapperDocumentWriter`, through the same
+     `ProjectDocument(fileWrapper:)` and `packageWrapper(existing:)` as before. The file format is
+     unchanged, so projects open in both directions between this build and 0.10.0.
+   - Edits are registered with the window's undo manager. SwiftUI only marks a class document as
+     edited, autosaves it and asks before closing it for changes registered there. The
+     `FileDocument` binding used to do this for us.
+   - On save, each file in the archive is carried over from the previous package when its bytes on
+     disk are exactly the bytes about to be written (`PackageCarryOver` in BlastModel: size first,
+     then a full comparison). It never relies on what the project held when it was opened,
+     because a later save, or one that failed, can leave the disk different. Kept runs' `runs/`
+     folders were already carried over.
+   - The writer builds the whole new package in memory before returning and never changes the
+     previous package in place. Anything it throws, it throws before a byte is written.
+   - The four export-only documents (CSV, layout JSON, envelope JSON, repair reports) become
+     `Transferable` and use `fileExporter(isPresented:item:contentTypes:…)`, which needs macOS 14.
+     With a macOS 27 minimum, `FileDocument` would warn and `make build-strict` would fail.
 
-## The cell-size cap (the user's decision; nothing changed)
+## Tests
 
-The held cells are W^(1/3) × 0.15: **0.55 m at 50 kg, 1.19 m at 500 kg and 2.56 m at 5 t**. The
-report on `cloud/live-response-agreement` gave 5.5 m and 11.9 m, a factor of ten too large.
+- Linux: `swift test --filter PackageCarryOverTests` runs 4 tests, and all pass. BlastModel and
+  its tests build cleanly (160 s).
+- Unbuilt, for the Studio: `ProjectSaveCarryOverTests` (BombCADTests), 4 tests. An unchanged save
+  carries every file over and writes the same bytes as a save from scratch, which is what 0.10.0
+  writes. A changed scene is written while the rest is carried over. A file changed on disk at the
+  same length is written again. A save that throws leaves the package untouched.
+- `python3 Scripts/check-doc-links.py`, `Scripts/test-release.py` and
+  `Scripts/test-release-notes.py` all pass. The changed Swift files pass `swiftc -parse`, which
+  checks syntax only and does not type-check them.
 
-On the explorer's square and street at 300 m, the surrogate's façade peak over the solver's, on
-the explorer's 2 m cells:
+## What the Studio must check
 
-| Charge | Square, term carried on | Square, capped | Street, carried on | Street, capped |
-|---|---|---|---|---|
-| 50 kg | 0.80 | 1.36 | 0.64 | 1.08 |
-| 500 kg | 1.12 | 1.39 | 0.65 | 0.81 |
-| 5 t (inside the range) | 1.20 | 1.20 | 0.76 | 0.76 |
+1. `make build-strict`. Look for type errors in `ProjectFile.swift`, which I wrote from Apple's
+   documentation pages without a compiler. Also look for macOS 27 warnings that the new minimum
+   brings, such as the `@State` macro change or the Swift Charts conditional warning.
+2. `make check-affected`, including the new `ProjectSaveCarryOverTests`.
+3. By hand:
+   - Make a new project, edit it, and check the window shows it as edited. Save it, edit it again,
+     and close it: it should ask. Then try File ▸ Revert To and Save As.
+   - Open a project saved by 0.10.0, save it, and open it again in 0.10.0.
+   - Try the Open and Save buttons in `ContentView`, which send `NSDocument` actions, and the
+     projects Nearby offers, which come from `NSDocumentController.shared.documents`. I couldn't
+     confirm that the new document system still makes `NSDocument`s.
+4. **A save that fails partway.** SwiftUI's coordinated save writes the package to disk, and
+   Apple's pages don't say whether a save that fails there leaves the old package whole. To test
+   it, run `hdiutil create -size 40m -fs APFS -volname SaveTest /tmp/savetest.dmg && hdiutil
+   attach /tmp/savetest.dmg`. Save a project with a kept run onto `/Volumes/SaveTest`, then fill
+   the volume with `mkfile`, leaving less free space than the project takes. Edit the project and
+   save. It should fail with an error, and the package should still open with its old contents.
+   Afterwards run `hdiutil detach /Volumes/SaveTest`.
+5. Time saving a large project (a district with kept runs) on this branch and on main.
+   Carry-over should help most where imported models make up much of the archive. That is
+   unmeasured.
 
-On uniform 1 m cells the runs' peaks rise 7–21%, so 2 m is not converged. Refining the air by 2
-or 4 does not move the recorded façade loads (within 0.03), since they are recorded on the base
-cells. The converged comparison is in [below](#convergence).
+## What else the higher minimum touches
 
-## Convergence
+- **Homebrew cask** (`emmettl/homebrew-tap`, `Casks/bombcad.rb`). That repository isn't reachable
+  from here. Its `depends_on macos:` line needs macOS 27's symbol, and
+  `brew ruby -e 'p MacOSVersion::SYMBOLS'` shows the name Homebrew uses. Change it when the first
+  release that needs macOS 27 is published, not before, or `brew install` stops offering 0.10.0.
+- **CI runners**: the self-hosted Macs in `.github/workflows/check.yml` and `nightly.yml` must run
+  macOS 27 with Xcode 27. The Studio already builds with the macOS 27.0 SDK (seen in a benchmark
+  log on main). I couldn't tell which macOS the CI mini runs.
+- **ContinuumKit pin** (alpha.30): not affected. ContinuumKit declares macOS 15, which is fine
+  inside a macOS 27 app.
+- **Old-version checks to remove**: none. BombCAD has no `#available` or `@available` version
+  checks. The scratch packages in `Scripts/prepare-qr-coupled-capture.py` and
+  `Scripts/check-grouped-gas-reference.py` declare macOS 15, which is harmless, so I left them.
 
-0.5 m cells over the whole 300 m box would be 345 million cells, past the Studio's memory, so the
-three charges were run again on 2, 1 and 0.5 m uniform cells on a box of radius 150 m (86 million
-cells at 0.5 m, about 4 minutes each). The strips are those within 150 m, so the numbers differ
-from the 300 m table above. Halving the cells raises the runs' peaks by 3–21% from 2 to 1 m and
-by 1–8% from 1 to 0.5 m, so 0.5 m is within a few per cent of converged.
+## Making the most of Swift 6.4 (a plan, not done)
 
-The surrogate's peak over the 0.5 m run's:
+BombCAD already builds in Swift 6 language mode with strict concurrency. Its 482 test files all
+use Swift Testing, with none on XCTest. Since everything now runs on macOS 27, the newer standard
+library types can be used without availability checks. In order of value:
 
-| Charge | Square, carried on (2 m) | Square, capped | Street, carried on (2 m) | Street, capped |
-|---|---|---|---|---|
-| 50 kg | 0.62 | 1.05 | 0.83 | 1.41 |
-| 500 kg | 0.83 | 1.04 | 0.92 | 1.14 |
-| 5 t (control) | 0.98 | 0.98 | 0.87 | 0.87 |
+1. **`Span` and `MutableSpan` in place of `withUnsafe(Mutable)BufferPointer`.** There are 202 uses
+   across 53 files, 38 of them in BlastModel. Bounds checks are kept, with no copying. Swift 6.4's
+   iteration over noncopyable types lets `for` loops walk a `Span` directly. Start with BlastModel,
+   where Linux can test it, and compare digests: the arithmetic must not change.
+2. **`Mutex` (Synchronization) in place of `NSLock` plus `@unchecked Sendable`.** There are 40
+   `NSLock`s in 34 files and 62 `@unchecked Sendable`s. A `Mutex` lets the compiler check what
+   each lock guards, and many of the `@unchecked` markings can go.
+3. **`InlineArray`** for small fixed arrays on hot paths: the 3 × 3 and 6-element buffers in the
+   element and SDOF code, with no heap allocation.
+4. **`@diagnose`** to silence one known warning at its site, rather than restructuring code, where
+   `make build-strict` would otherwise fail.
+5. **Async `defer`** for cleanup that has to await, such as stopping a sweep or closing a remote
+   worker's connection when a task ends.
+6. **Swift Build** is now SwiftPM's default build system. Check that `Scripts/build-dir.py`'s
+   linked `.build` folder still works with it.
 
-The cap is right on the square and 14–41% high on the street; the term carried on is 17–38% low
-on the square and 8–17% low on the street. Neither fits both scenes. Holding the term halfway (the
-geometric mean of the two factors) gives 0.81, 0.93, 1.08 and 1.03. Limitations: two scenes, the
-near 150 m only, one charge position, and peaks only (the impulse moves 0.93–1.04).
+## The other macOS 27 features (a plan, not done)
 
-## Test results
+1. **Metal tensors (TensorOps)** for the learned field network, which today is a U-Net built with
+   MPSGraph (`LearnedFieldNetwork.swift`). On M5 chips each GPU core has a neural accelerator that
+   TensorOps uses. First, time the network on an M5 Pro mini against the Studio to see whether
+   MPSGraph already uses the accelerators. Port only if it doesn't.
+2. **Core AI** for new learned models trained in PyTorch, which `coreai-torch` converts to an
+   `.aimodel`. That would replace hand-built MPSGraph code. The live-response retrain is a natural
+   first candidate.
+3. **JACCL** (Apple's library for exchanging data over RDMA, usable from C++ without MLX) with
+   ring layouts, for the M5 Pro minis. It needs only macOS 26.2. It removes the full-mesh limit,
+   under which the Studio could link with only three minis.
+4. **MetalFX** (upscaling, denoising) and **Spatial Preview** (exported USD on a Vision Pro): low
+   priority.
 
-`make ship ARGS=--full` (format, lint, build-strict with no warnings, the full check). The first
-full check passed BlastCore (683 tests) and BlastModel (1,137) and failed 4 of 508 app tests, all
-in `AccessibilityLabelTests`: it listed `Sources/BombCAD` by `URL.path()`, which percent-encodes,
-so the folder was not found in a checkout whose path has a space. Fixed to the plain path; the
-suite passes (11 tests), and the full check was run again before the merge.
-
-## Not done
-
-- `BombCAD live-bench` and the app's radiant heat with `BOMBCAD_APP_FIREBALL_GPU` were not timed
-  in the app window; control of the app was not granted.
+Sources: Apple's documentation for `ReadableDocument`, `WritableDocument`,
+`FileWrapperDocumentReader`, `FileWrapperDocumentWriter`, `URLDocumentConfiguration`,
+`DocumentGroup`, `UndoManager.registerUndo(withTarget:handler:)` and
+`fileExporter(isPresented:item:…)`. Also the macOS 27 release notes, Apple's "What's new in
+Swift" page, and WWDC26 sessions 233, 324 and 330.
