@@ -2,6 +2,7 @@
 // of the batch that lands on the frame, rather than read from the state on the CPU while the GPU
 // waits (see FrameExtraction.swift). Each kernel does nothing unless the batch's last step reached
 // its time limit, which is how a batch lands on a frame; the host keeps what they wrote only then.
+// The fireball's two may be asked to write at any batch's end (`anyEnd`), for the app's run loop.
 
 // Whether `x` is a finite number, by its bits: fast maths may take any comparison to hold for
 // infinities and NaNs. Metal's own isnan and isfinite are tests of the bits too, and hold under it
@@ -74,10 +75,12 @@ kernel void extractFireballBlocks(
     device atomic_uint *count [[buffer(4)]],
     constant float &luminous [[buffer(5)]],
     constant SolverUniforms &u [[buffer(6)]],
+    constant uint &anyEnd [[buffer(7)]],
     uint3 id [[thread_position_in_grid]])
 {
     uint3 dims = (uint3(u.nx, u.ny, u.nz) + 1u) / 2u;
-    if (control.stopped != 2 || id.x >= dims.x || id.y >= dims.y || id.z >= dims.z) {
+    // `anyEnd`: whatever the batch reached (`FrameRequest.fireballAtAnyEnd`).
+    if ((control.stopped != 2 && anyEnd == 0u) || id.x >= dims.x || id.y >= dims.y || id.z >= dims.z) {
         return;
     }
     uint3 low = 2u * id;
@@ -153,9 +156,10 @@ kernel void extractLuminousCells(
     constant float &luminous [[buffer(5)]],
     constant uint &hasSpecies [[buffer(6)]],
     constant SolverUniforms &u [[buffer(7)]],
+    constant uint &anyEnd [[buffer(8)]],
     uint3 id [[thread_position_in_grid]])
 {
-    if (control.stopped != 2 || id.x >= u.nx || id.y >= u.ny || id.z >= u.nz) {
+    if ((control.stopped != 2 && anyEnd == 0u) || id.x >= u.nx || id.y >= u.ny || id.z >= u.nz) {
         return;
     }
     uint index = id.x + u.nx * (id.y + u.ny * id.z);

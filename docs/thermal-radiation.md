@@ -936,7 +936,11 @@ in `$BOMBCAD_DATA/fireball-ebu/`.
   summary gives the equivalent sphere's instead; `BombCAD run` and `blastbench` give the measured.
 - In the app, which does not have the GPU cut the cells out at each frame, they are read from
   the state on the CPU, on the thread that drives the GPU, over the fireball's box; that cost has
-  not been measured (cut out on the GPU, the cells add about 4 ms a frame).
+  not been measured (cut out on the GPU, the cells add about 4 ms a frame). Since 25 December
+  2026, `BOMBCAD_APP_FIREBALL_GPU=1` in the app's environment has the batch aimed at each frame
+  cut the fireball out on the GPU however it ends (its batches end by their steps, just past the
+  millisecond, not at a time limit), as `BombCAD run` does at its limits. It is off by default,
+  not yet built or timed on a Mac; the CPU's reading stays wherever a batch falls short.
 - The shape is resolved only to its blocks, a metre a side when it fills the street on the
   medium grid: its edges and corners are rounded within half a block (a long box's view factor
   came out 3% low on blocks an eighth of its width), and a flame thinner than a block is lost.
