@@ -352,6 +352,42 @@ struct InterfaceReviewExplorerTests {
         #expect(!model.renderSettings.chargeMarkerOutlined)
     }
 
+    @Test("Capture the other ways it could go on the square: glass and walls, the mildest to the worst")
+    func spread() async throws {
+        let model = SimulationModel(document: ProjectDocument.newProject())
+        try await settle(model)
+        let explorer = ExplorerModel(model: model)
+        explorer.reduceMotion = true
+        await explorer.open(.square)
+        try await settle(model)
+        let output = try #require(ProcessInfo.processInfo.environment["BOMBCAD_INTERFACE_REVIEW"])
+        let folder = URL(filePath: output, directoryHint: .isDirectory).appending(path: "spread")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for layer in [ExplorerWords.Layer.glass, .walls] {
+            explorer.layer = layer
+            explorer.showsSpread = false
+            try await settle(model)
+            try capture(model, camera: camera(model), in: "spread", "\(layer.rawValue)-chances")
+            explorer.showsSpread = true
+            #expect(!explorer.spreadLines.isEmpty)
+            for index in 0..<SimulationModel.spreadOutcomes {
+                explorer.spreadIndex = index
+                #expect(explorer.spreadOutcome != nil)
+                try capture(model, camera: camera(model), in: "spread", "\(layer.rawValue)-outcome-\(index)")
+                print("\(layer.rawValue) \(index): \(explorer.spreadCaption ?? "no caption")")
+            }
+            explorer.spreadIndex = SimulationModel.spreadOutcomes / 2
+            for (style, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                try InterfaceSnapshotTests().snapshot(
+                    ExplorerSidebar(explorer: explorer, showWorkbench: {}).frame(width: 340),
+                    size: CGSize(width: 340, height: 1500), appearance: appearance,
+                    to: folder.appending(path: "sidebar-\(layer.rawValue)-\(style).png"))
+            }
+            print(explorer.spreadLines.joined(separator: "\n"))
+        }
+        explorer.close()
+    }
+
     private func settle(_ model: SimulationModel) async throws {
         while model.estimatingEnvelopeDamage || model.isLoadingInputs || model.liveWaveInFlight
             || model.envelopeEstimateIsPreview || model.fireTask != nil
