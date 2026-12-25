@@ -9,7 +9,7 @@ options:
   bundleIdPrefix: dev.bombcad
   createIntermediateGroups: true
   deploymentTarget:
-    macOS: "15.0"
+    macOS: "27.0"
 packages:
   BombCAD:
     path: ..

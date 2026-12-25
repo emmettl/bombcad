@@ -39,10 +39,10 @@ The [steel and glass office](docs/office-tower.md) and the [large-panel block of
 
 ## Download
 
-A signed, notarized build for Apple silicon Macs running macOS 15 or later is on the
+A signed, notarized build for Apple silicon Macs is on the
 [Releases](https://github.com/emmettl/bombcad/releases) page. Expand the ZIP and move
-`BombCAD.app` to Applications; the `.sha256` file beside it checks the download. Or, with
-Homebrew:
+`BombCAD.app` to Applications; the `.sha256` file beside it checks the download. Releases after
+0.10.0 need macOS 27 or later; 0.10.0 is the last to run on macOS 15 and 26. Or, with Homebrew:
 
 ```bash
 brew install emmettl/tap/bombcad
@@ -52,7 +52,7 @@ which also puts the headless runner on the path as `bombcad`.
 
 ## Building and running
 
-From source: macOS 15 or later, Swift 6.4 and a Metal GPU.
+From source: macOS 27 or later, Swift 6.4 and a Metal GPU.
 
 ```bash
 swift run -c release BombCAD

@@ -14,7 +14,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 APP = "dist/BombCAD.app"
 EXECUTABLE = "BombCAD"
-MINIMUM_MACOS = "15.0"
+MINIMUM_MACOS = "27.0"
 # The shaders are compiled at run time from SwiftPM resource bundles; a target whose bundle is
 # missing stops the app the first time it is used (0.3.0 crashed on New Document without
 # ContinuumKit's contact search). Each target's generated accessor names its own bundle in the
