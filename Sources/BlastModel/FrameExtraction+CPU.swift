@@ -12,6 +12,11 @@ public struct FrameRequest: Sendable, Equatable {
     /// The visualisation field every this-many cells along each axis, as `viewField(stride:)`
     /// takes it, for a view of the run drawn elsewhere.
     public var viewField: Int?
+    /// Whether the fireball is cut out at the end of the batch however it ended, not only when it
+    /// reached its time limit: for the app, whose batches end just past a frame's time by their
+    /// steps rather than at it (`BOMBCAD_APP_FIREBALL_GPU`). The air slice still waits for the
+    /// limit.
+    public var fireballAtAnyEnd = false
 
     public init(airSlice: AirSliceRequest? = nil, fireball: Float? = nil, fireballCells: Bool = false) {
         self.airSlice = airSlice

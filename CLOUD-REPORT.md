@@ -80,6 +80,38 @@ runs differently.
 4. Watch for a GPU timeout on Beirut's batch (each chunk is one command buffer; split smaller if
    need be).
 
+## Second and third pieces (same day)
+
+**The moving cars and boxes: not done, and the first figure was wrong.** The survey quoted 62 ms a
+step for their coupling against 16 ms for the air, but that was before the 18 October speed-up
+(`docs/freestanding-objects.md`): in the car park the coupling now takes 155 s of a 771 s run,
+about a fifth, and the objects only move in the experimental motion run, not in ordinary runs.
+Its remap is a delicate conservative redistribution in BlastCore that cannot be run here at all.
+Skipped on the coordinator's call (Louis told); it can be picked up later.
+
+**The fireball for radiant heat: smaller than the survey said, and done for the app.** The survey's
+"GPU waits 8.5 to 20 ms a frame" was also from before a fix: `BombCAD run` has had the GPU cut the
+fireball out at each frame since autumn (0.03 to 0.05 ms a frame, `docs/distributed-computing.md`),
+and the remaining work on the medium runs on the radiation's own queue, off the blast's path. What
+was left on the CPU is the app's own run loop: its batches end by their steps just past each
+millisecond, not at a time limit, so the GPU's cut-out (which writes only at a limit) never fired,
+and `sendFireball` read the fireball from the state on the CPU, on the main thread, with the GPU
+waiting; never measured.
+
+- `FrameRequest.fireballAtAnyEnd`: the fireball's two extraction kernels (Extract.metal) write at
+  the batch's end however it ended, and the host keeps them for that moment; the air slice still
+  waits for a limit.
+- The app's run loop (`SimulationModel+Running.swift`) asks for it on the batch aimed at the next
+  frame, only with `BOMBCAD_APP_FIREBALL_GPU=1`; off by default nothing is asked and nothing
+  changes. A batch that falls short leaves the frame to the CPU as before.
+- A Mac test, `FrameExtractionTests.fireballAtAnyEnd`: a batch ended by its steps keeps the
+  fireball and its cells (not the air), the same as the CPU's to a kelvin or a cell's edge on 99%
+  of cells, as the existing tests judge them; and without the flag it keeps nothing, as before.
+- Checked here: the Metal syntax-checks with no new errors (the joined solver library, against
+  main's), and BlastModel builds. **Not built or run with Metal; the app not built.** On the
+  Studio: build, run `FrameExtractionTests`, then a run in the app with radiant heat on, with and
+  without the switch, and compare the main thread's time per frame and the thermal results.
+
 ## Limitations and open points
 
 - **Its speed is not known.** The judgement's work other than the integration runs twice, and if

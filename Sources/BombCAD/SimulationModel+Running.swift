@@ -297,6 +297,21 @@ extension SimulationModel {
             let interval = BlastSolver.checkpointInterval
             steps = min(steps, interval - solver.stepCount % interval)
         }
+        // `BOMBCAD_APP_FIREBALL_GPU=1` (off by default): the batch aimed at the fireball's next frame
+        // cuts the fireball out on the GPU as it ends, however it ends, so that `sendFireball` takes
+        // it from there instead of reading the state on the CPU, on this thread, while the GPU
+        // waits. A batch that falls short of the frame leaves it to the CPU, as before.
+        if Self.fireballOnGPU {
+            if let spec = reckonedSpec, thermal != nil, timeStep > 0 {
+                let toFrame = Int(((nextFireballTime - solver.time) / timeStep).rounded(.up))
+                var request = FrameRequest(thermal: spec)
+                request.fireballAtAnyEnd = true
+                solver.frameRequest =
+                    steps >= toFrame || nextFireballTime >= duration ? request : FrameRequest()
+            } else {
+                solver.frameRequest = FrameRequest()
+            }
+        }
         prepareBatch?(solver, limit)
         guard
             let commandBuffer = solver.encodeBatch(steps: steps, timeLimit: limit, updateVisualization: true)

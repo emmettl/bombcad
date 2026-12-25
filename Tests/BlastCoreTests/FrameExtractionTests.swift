@@ -163,6 +163,42 @@ struct FrameExtractionTests {
         #expect(solver.frameExtractor?.ready == nil)
     }
 
+    @Test(
+        "Asked for at any end, the fireball is cut out by a batch that ends by its steps, as the CPU reads it"
+    )
+    func fireballAtAnyEnd() throws {
+        let solver = try blast(request: false)
+        var spec = ThermalSpec()
+        spec.luminousTemperature = 1500
+        var request = FrameRequest(thermal: spec)
+        request.fireballAtAnyEnd = true
+        request.airSlice = AirSliceRequest(region: region, stride: 2)
+        solver.frameRequest = request
+        // A batch without a time limit, as the app's run loop ends them: the fireball is kept,
+        // the air slice (which waits for the limit) is not.
+        solver.advance(steps: 3)
+        let ready = try #require(solver.frameExtractor?.ready)
+        #expect(ready.luminous == 1500 && ready.cells && ready.air == nil)
+        let gpu = solver.fireball(for: spec)
+        solver.frameExtractor?.invalidate()
+        let cpu = solver.fireball(for: spec)
+        #expect(gpu.volume > 0)
+        #expect(abs(gpu.volume - cpu.volume) <= 0.01 * cpu.volume)
+        #expect(abs(gpu.temperature - cpu.temperature) < 1)
+        let gpuCells = try #require(gpu.cells)
+        let cpuCells = try #require(cpu.cells)
+        #expect(gpuCells.counts == cpuCells.counts)
+        let differing = gpuCells.fills.indices.filter {
+            gpuCells.fills[$0] != cpuCells.fills[$0]
+                || abs(Int(gpuCells.temperatures[$0]) - Int(cpuCells.temperatures[$0])) > 1
+        }.count
+        #expect(differing <= gpuCells.fills.count / 100, "\(differing) of \(gpuCells.fills.count)")
+        // Without it, the same batch keeps nothing, as before.
+        solver.frameRequest = FrameRequest(thermal: spec)
+        solver.advance(steps: 3)
+        #expect(solver.frameExtractor?.ready == nil)
+    }
+
     @Test("The view field cut out at a frame is the one worked out after it, and asking changes nothing")
     func viewField() throws {
         let device = try #require(MTLCreateSystemDefaultDevice(), "These tests need a Metal device")

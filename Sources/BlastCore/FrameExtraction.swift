@@ -30,8 +30,9 @@ final class FrameExtractor {
     private var cellsBuffer: MTLBuffer?
     private var blocksBuffer: MTLBuffer?
     private var blockCountBuffer: MTLBuffer?
-    /// What the batch in flight was asked for.
-    private var encoded: (air: AirSlice.Layout?, luminous: Float?, cells: Bool)?
+    /// What the batch in flight was asked for, and whether its fireball is kept however the batch
+    /// ends (`FrameRequest.fireballAtAnyEnd`).
+    private var encoded: (air: AirSlice.Layout?, luminous: Float?, cells: Bool, anyEnd: Bool)?
     /// What the last completed batch cut out, and the moment and step it ended at; nil when
     /// nothing is ready or the state has changed since.
     private(set) var ready: (time: Double, steps: Int, air: AirSlice.Layout?, luminous: Float?, cells: Bool)?
@@ -158,6 +159,7 @@ final class FrameExtractor {
             }
         }
         var luminous: Float?
+        var anyEnd = UInt32(request.fireballAtAnyEnd ? 1 : 0)
         if var temperature = request.fireball {
             let dims = LuminousBlock.dimensions(grid)
             let bytes = 2 * MemoryLayout<SIMD4<UInt32>>.stride * dims.x * dims.y * dims.z
@@ -180,6 +182,7 @@ final class FrameExtractor {
                 encoder.setBuffer(blockCountBuffer, offset: 0, index: 4)
                 encoder.setBytes(&temperature, length: MemoryLayout<Float>.stride, index: 5)
                 encoder.setBytes(&uniforms, length: MemoryLayout<SolverUniforms>.stride, index: 6)
+                encoder.setBytes(&anyEnd, length: MemoryLayout<UInt32>.stride, index: 7)
                 encoder.dispatchThreads(
                     MTLSize(width: dims.x, height: dims.y, depth: dims.z),
                     threadsPerThreadgroup: Self.threadgroup(fireballPipeline, depth: true))
@@ -203,21 +206,27 @@ final class FrameExtractor {
                 encoder.setBytes(&temperature, length: MemoryLayout<Float>.stride, index: 5)
                 encoder.setBytes(&flag, length: MemoryLayout<UInt32>.stride, index: 6)
                 encoder.setBytes(&uniforms, length: MemoryLayout<SolverUniforms>.stride, index: 7)
+                encoder.setBytes(&anyEnd, length: MemoryLayout<UInt32>.stride, index: 8)
                 encoder.dispatchThreads(
                     MTLSize(width: grid.nx, height: grid.ny, depth: grid.nz),
                     threadsPerThreadgroup: Self.threadgroup(cellsPipeline, depth: true))
                 cells = true
             }
         }
-        encoded = air == nil && luminous == nil ? nil : (air, luminous, cells)
+        encoded =
+            air == nil && luminous == nil
+            ? nil : (air, luminous, cells, luminous != nil && request.fireballAtAnyEnd)
     }
 
     /// The batch in flight has finished, at `time` after `steps` steps, its clock at `clock`
-    /// ticks; what it cut out is kept if it reached its time limit, and a recorder's field if the
-    /// clock reached its tick, as the kernel judged it.
+    /// ticks; what it cut out is kept if it reached its time limit (the fireball also if it was
+    /// asked for at any end), and a recorder's field if the clock reached its tick, as the kernel
+    /// judged it.
     func complete(reachedLimit: Bool, time: Double, steps: Int, clock: UInt64) {
         if reachedLimit, let encoded {
             ready = (time, steps, encoded.air, encoded.luminous, encoded.cells)
+        } else if let encoded, encoded.anyEnd {
+            ready = (time, steps, nil, encoded.luminous, encoded.cells)
         } else {
             ready = nil
         }

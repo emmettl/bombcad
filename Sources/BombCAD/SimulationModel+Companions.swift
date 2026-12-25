@@ -394,6 +394,15 @@ extension SimulationModel {
         thermalReckoned = 0
     }
 
+    /// Whether the run loop has the GPU cut the fireball out for its frames
+    /// (`BOMBCAD_APP_FIREBALL_GPU`, set and not "0"); off by default.
+    static let fireballOnGPU: Bool = {
+        guard let value = ProcessInfo.processInfo.environment["BOMBCAD_APP_FIREBALL_GPU"] else {
+            return false
+        }
+        return !value.isEmpty && value != "0"
+    }()
+
     /// The fireball now, for the thermal radiation, at the first batch's end in each millisecond
     /// and at the run's end.
     func sendFireball(_ solver: BlastSolver) {
