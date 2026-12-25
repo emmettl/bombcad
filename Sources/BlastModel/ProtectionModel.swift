@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import simd
 
 /// BombCAD's side of the protective-design search (docs/protective-design.md, "In BombCAD"): each
@@ -479,7 +480,7 @@ public enum ProtectionModel {
 
     /// The chances behind the problem: the surrogate's loads for each threat place, remembered,
     /// and each side's draws.
-    final class Evaluator: @unchecked Sendable {
+    final class Evaluator: Sendable {
         let sides: [Side]
         let objects: [SceneObject]
         let raster: FacadeLoadSurrogate.Raster
@@ -495,9 +496,8 @@ public enum ProtectionModel {
         let walls: [Box]
         let blocks: [Box]
         let terrain: Terrain?
-        private let lock = NSLock()
-        private var features: [[Int]: [FacadeLoadSurrogate.Features]] = [:]
-        private var rasters: [[Int]: FacadeLoadSurrogate.Raster] = [:]
+        private let features = Mutex<[[Int]: [FacadeLoadSurrogate.Features]]>([:])
+        private let rasters = Mutex<[[Int]: FacadeLoadSurrogate.Raster]>([:])
 
         init(
             sides: [Side], objects: [SceneObject], raster: FacadeLoadSurrogate.Raster, inputs: Inputs,
@@ -537,25 +537,20 @@ public enum ProtectionModel {
         /// The raster with `barriers` built, remembered.
         func raster(_ barriers: [Int]) -> FacadeLoadSurrogate.Raster {
             guard !barriers.isEmpty else { return raster }
-            lock.lock()
-            defer { lock.unlock() }
-            if let known = rasters[barriers] { return known }
-            let made = FacadeLoadSurrogate.Raster(
-                objects: objects, blocks: blocks + barriers.map { walls[$0] }, terrain: terrain,
-                cell: cellSize, incidence: raster.incidence)
-            rasters[barriers] = made
-            return made
+            return rasters.withLock { known in
+                if let raster = known[barriers] { return raster }
+                let made = FacadeLoadSurrogate.Raster(
+                    objects: objects, blocks: blocks + barriers.map { walls[$0] }, terrain: terrain,
+                    cell: cellSize, incidence: raster.incidence)
+                known[barriers] = made
+                return made
+            }
         }
 
         /// `side`'s strips' features with a charge at `threat`'s place and `barriers` built, remembered.
         func features(_ side: Int, _ threat: Threat, barriers: [Int] = []) -> [FacadeLoadSurrogate.Features] {
             let key = [side, Int(threat.x * 1000), Int(threat.y * 1000)] + barriers
-            lock.lock()
-            if let known = features[key] {
-                lock.unlock()
-                return known
-            }
-            lock.unlock()
+            if let known = features.withLock({ $0[key] }) { return known }
             let s = sides[side]
             let raster = raster(barriers)
             let ground = raster.terrain?.height(at: SIMD2(Float(threat.x), Float(threat.y))) ?? 0
@@ -566,9 +561,7 @@ public enum ProtectionModel {
                 f.chargeOpenM = open
                 return f
             }
-            lock.lock()
-            features[key] = made
-            lock.unlock()
+            features.withLock { $0[key] = made }
             return made
         }
 
