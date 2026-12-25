@@ -18,7 +18,9 @@ extension QuarryRenderer {
 }
 
 /// Writes a renderer's frames to an H.264 movie, one call a frame, in order, through the writer's
-/// pixel-buffer receiver (macOS 27's input receivers in place of the adaptor).
+/// pixel-buffer receiver (macOS 27's input receivers in place of the adaptor). The iPad viewer,
+/// which builds BlastRender for iOS 18, has no clips.
+@available(iOS 26.0, *)
 public final class QuarryClipWriter {
     let writer: AVAssetWriter
     let receiver: AVAssetWriterInput.PixelBufferReceiver
@@ -163,7 +165,8 @@ public struct QuarryClipRequest: Sendable {
 /// Records a clip of a quarry event from its stored poses, on its own thread, with its own renderer
 /// and dust (so the window keeps playing): the dust and chips run from the event's start to the
 /// clip's, then each movie frame is drawn and written. Frames not yet simulated are waited for.
-/// Illustrative, like the scene.
+/// Illustrative, like the scene. Not on the iPad (`QuarryClipWriter`).
+@available(iOS 26.0, *)
 public final class QuarryClipRecorder: @unchecked Sendable {
     public struct Report: Sendable {
         public var url: URL
