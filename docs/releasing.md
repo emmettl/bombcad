@@ -155,6 +155,7 @@ The whole path has been run for real, with the `BombCAD-notary` profile, from 20
 | 0.7.5 (20) | `9a069d5b` | `cda8ce69-c963-4916-950c-287101cb74a7` | Published as v0.7.5           |
 | 0.8.0 (21) | `9651365d` | `8f6599b4-9d29-4b36-acb7-27ec3d29a691` | Published as v0.8.0           |
 | 0.9.0 (22) | `3e5bcff2` | `28eeda4b-c58a-4320-bc1c-fa643e04f344` | Published as v0.9.0           |
+| 0.10.0 (23) | `f1e31ba1` | `e41f52a9-d70b-420c-b221-a7975ec2b3e7` | Published as v0.10.0          |
 
 For each, Apple accepted the submission, the ticket was stapled and validated, and Gatekeeper
 assessed the app as `Notarized Developer ID`. A fresh expansion of build 2's final ZIP matched
@@ -467,6 +468,29 @@ with tag `v0.9.0` on `3e5bcff2`, as the latest release, its notes' links pointin
 tagged. The copy downloaded back matched the checksum, and its ticket, signature and Gatekeeper
 checks passed. The Homebrew tap's cask is 0.9.0, with the release's checksum, and
 `brew audit --cask --strict --online` passed.
+
+Build 23 (0.10.0) was prepared on 2026-12-25 on the branch `release/0.10.0` (in the worktree
+`$BOMBCAD_DATA/release-0.10.0`), with its notes assembled from 30 fragments, Quarry Face and Ridge
+Cut first, and landed with the version by `make ship` (`b2d3c979`). It was made by an agent on the
+Studio at the user's word, with the Studio at load averages of 25 to 160 from other work.
+`make release` stopped in `make check` before signing five times: twice when the host build
+guard's size check met a temporary file that had gone, and three times when app tests that take
+seconds to a few minutes alone ran past their ten-minute hang limit, waiting behind other suites.
+So the suites with a test at 450 s or more in those runs took a thirty-minute limit
+(`longHangLimit`, `98a83acc` and `f1e31ba1`), their checks unchanged; why they wait so long is
+still to be looked at. From `f1e31ba1` it passed `make check` (507 app, 1113 model and 680 core
+GPU tests), the release smoke runs, and the app's own run and interface smoke from inside its
+bundle. Apple accepted it (submission `e41f52a9-d70b-420c-b221-a7975ec2b3e7`). A fresh expansion
+of its ZIP (45,807,285 bytes) matched the checksum
+(`03cc9d796dfd7d6d6f1ab5dcb271b03d084a6f06a49c62fb5e512cca3d29a7a0`), validated its stapled
+ticket, passed `codesign --verify --deep --strict`, was accepted by `spctl` as
+`Notarized Developer ID`, carries its licence, and is 0.10.0, build 23. Quarry Face and Ridge Cut
+were drawn from the same commit with `hillsideblast clip`, and both looked right; they were not
+opened in the release app itself, and the hands-on test above was not done. It was published on
+2026-12-25 with tag `v0.10.0` on `f1e31ba1`, as the latest release, its notes' links pointing at
+the docs as tagged. The copy downloaded back matched the checksum, and its ticket, signature and
+Gatekeeper checks passed. The Homebrew tap's cask is 0.10.0, with the release's checksum, and
+`brew audit --cask --strict --online` and `brew style` passed.
 
 The source is under the MIT licence (`LICENSE`). MIT asks for the notice to travel with every
 copy, so `make app` puts it in the app's resources and `release` refuses an app without it.
