@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import simd
 
 /// A segment from a receiver toward a point on the fireball: whether it gets there is what a
@@ -109,14 +110,14 @@ public struct CPUThermalVisibility: ThermalVisibility {
     }
 }
 
-/// A flag set once, from any thread.
-package final class Flag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = false
+/// A flag set once, from any thread: an atomic, so that the compiler checks it is safe to share
+/// and a poll in a loop takes no lock.
+package final class Flag: Sendable {
+    private let value = Atomic(false)
 
-    package var isSet: Bool { lock.withLock { value } }
+    package var isSet: Bool { value.load(ordering: .acquiring) }
 
-    package func set() { lock.withLock { value = true } }
+    package func set() { value.store(true, ordering: .releasing) }
 
     /// Written out so that BlastCore can make one.
     package init() {}
