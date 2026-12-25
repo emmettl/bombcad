@@ -4031,6 +4031,27 @@ in scenebench (`--facade-reading`), and in the app "Each façade read by its nea
 8 November 2026)". The learned response was not trained on one band now, so with that choice it reads
 sides read differently from those it learned (new one-band follow: −1.6 to −0.5% on the square).
 
+## The networks against the CPU rules they copy (25 December 2026)
+
+The live response copies the CPU's damage rules, so a change to those rules leaves the drag on the
+old answers until the networks are retrained. No test compared the two until now: the other
+live-response suites check the inputs' layout, the weights' file and the training ranges.
+`LiveResponseAgreementTests` judges the component network against `EnvelopeDamageAssessment` on a
+small row of buildings built five ways, between them every kind of wall and roof the networks
+read. Each wall, façade strip and roof is judged under its own predicted load at 50 kg, 500 kg and
+5 t, and under loads moved up to 0.8 of a decade in peak and impulse, as the training data's extra
+rows were. It runs on the CPU in about half a minute.
+
+On main at 540ce86b, over 300–1,200 rows a group, the network gives the CPU's level exactly for
+98.9–100% of rows and within one level for 99.3–100%; its level is below the CPU's on at most 0.34%.
+The test asks for at least 98%, 99% and at most 1%. With the sheet pull-off measured from the
+permanent set (on cloud/blast-engine-review), the sheeted roofs alone move: 97.7% exact, 98.8% within
+one, and the network below the CPU on 2.2% (13 of 600 rows, from 2). The test fails on them until the
+networks are retrained, and passes again with `BOMBCAD_SHEET_PULLOFF_FROM_PLANE` set.
+
+Limitations: it covers the component network's levels only, not the glass or walls networks'
+chances, and one small scene on 2 m cells. A rule change that moves only rare loads could pass.
+
 ## Not done yet
 
 - **The selector for the field models** ([choosing the next runs](#choosing-the-next-runs-where-the-models-are-least-sure-2-november-2026)):

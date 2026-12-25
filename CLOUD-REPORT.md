@@ -1,77 +1,64 @@
-# Cloud report: a spread of outcomes (emmettl/bombcad-work#120, stage 1)
+# Cloud report: the live response checked against the CPU rules it copies
 
-Branch `cloud/outcome-spread-120`, from main at 540ce86b, 24 December 2026. Written on the Linux
-cloud box: BlastModel and its tests were built and run here with Swift 6.4; the app (BombCAD target)
-was **not** built, as it needs AppKit, SwiftUI and Metal. Its edited files pass `swiftc -parse` and
-`swift format lint --strict` only.
+Branch `cloud/live-response-agreement`, on main at 540ce86b. Thread "Find better uses for learned
+models", 25 December 2026. Built and tested on Linux only (Swift 6.4, BlastModel); no Metal, no app.
 
 ## What's done
 
-Two commits.
-
-1. **The model (BlastModel, built and tested).** The full quick estimate's 100 draws of each glazed
-   side's glass and each building's walls are now kept on request (`Prepared.look(spread:)`,
-   `glassProbabilities(keepDraws:)`, a new `structureProbabilities(keepDraws:)` overload beside the
-   unchanged one). `OutcomeSpread` ranks the draws by the glass, the walls or the glass thrown in,
-   and picks five at the 10th to 90th, each with its draw's per-side glass, per-building walls,
-   reach and yield, the explorer's colour codes, and plain words. A preview keeps none. The
-   chances are unchanged with or without the draws (tested). Design note
-   [docs/outcome-spread.md](docs/outcome-spread.md); a section in docs/explorer.md; a release-note
-   fragment `docs/release-notes/next/outcome-spread.md`.
-2. **The explorer (app, unbuilt).** On the Glass and Walls layers, "Show other ways it could go"
-   colours the buildings by one picked draw, with a Mildest … Worst picker, "Show them in turn"
-   (once a second, hidden under Reduce Motion) and the words. `SimulationModel.outcomeSpread` is
-   filled by a full look and cleared with the chances; `ExplorerColouring.outcome` draws it. This
-   commit can be dropped on its own if the Mac build or a look on screen finds it wanting.
+- **`Tests/BlastModelTests/LiveResponseAgreementTests.swift`** (new, one test). It judges the live
+  drag's component network against `EnvelopeDamageAssessment.assess` component by component. The
+  scene is `FacadeGlassProbabilityTests.row()` on 2 m cells, built five ways that between them take
+  every wall kind and every roof kind (the sheeted roof twice). Each wall, façade strip and roof is
+  judged at 50 kg, 500 kg and 5 t, under its own predicted load and under loads moved by
+  −0.8 to +0.8 of a decade in peak and impulse, as `ResponseData.swift` makes its extra rows. It
+  fails a group (one kind of wall or roof) whose level agrees exactly on under 98% of rows, within
+  one level on under 99%, or with the network's level below the CPU's on over 1%. It adds a check
+  and changes no result.
+- **`docs/learned-models.md`**: a short section, "The networks against the CPU rules they copy".
 
 ## Test results
 
-- New `OutcomeSpreadTests`: 5 tests pass.
-- Touched suites re-run with the final code: OutcomeSpreadTests, FacadeGlassProbabilityTests,
-  StructureChanceTests, ExplorerTests, ProtectionLiveTests and PreparedDistrictTests, 46 tests in 6
-  suites, all pass (debug build, 55 s). The whole BlastModel suite was not re-run.
-- `python3 Scripts/check-doc-links.py`: passes. `python3 Scripts/release-notes.py check`: passes.
-- No Swift or Metal was built for the app. Frame cost and the cost of keeping the draws are to be
-  timed on the Studio.
+| Tree | Result | Sheeted roofs: exact / within one / network lower |
+| --- | --- | --- |
+| This branch (main 540ce86b) | passes, 34 s | 99.3% / 99.8% / 2 of 600 |
+| cloud/blast-engine-review 37ad473b (pull-off from the set, default) | fails on sheeted roofs only | 97.7% / 98.8% / 13 of 600 |
+| The same with `BOMBCAD_SHEET_PULLOFF_FROM_PLANE=1` | passes | as main |
 
-## Findings
+On main every group gives 98.9–100% exact, 99.3–100% within one, and the network lower on at most
+0.34% (4 of 1,200 rows). The blast-engine branch was tested in a scratch worktree with this test
+file copied in; nothing was committed there. `python3 Scripts/check-doc-links.py` passes, and
+`swift format lint --strict` passes on the new file.
 
-- **The yield is nearly all of the spread.** On the made-up square (500 kg, 100 draws, the yield
-  known to within ×1.5), windows break out to about 200 m in the mildest picked draw and 240 m in
-  the worst, with walls damaged at 70 to 114 buildings; the picked draws' charges run from 0.66 to
-  1.4 times the size given. With the yield known exactly the reach stays at about 220 m and walls
-  are damaged at 86 to 97 buildings. The street behaves the same way (170–220 m, 305–448 buildings).
-- **Discrepancy worth a decision:** the strengths and the surrogate's load scatter are drawn
-  independently for each building and side, so across a district they cancel. A real estimate's
-  error is largely shared at a given distance, so the chances' spread of district totals is likely
-  too narrow when the yield is known. A shared load-error draw would fix that but changes the
-  chances, so it is the user's call and is not done here.
-- Within one draw, a side's glass and its walls take separate load-error draws (pre-existing), so
-  they agree only through the yield and strengths. Left as it is; noted in the doc.
+## Discrepancies found
 
-## Not done
+- **The live drag disagrees with the roof fix, as expected.** With 37ad473b, the network keeps
+  sheeted roofs at a lower level than the CPU on 13 of 600 rows (2 on main): the unsafe side. When
+  37ad473b lands, this test fails until `scenebench response-data` is rerun and
+  `Scripts/ml/train_response.py` retrains the networks. Merging the test first makes that visible.
+- **The pull-off fix changes nothing at the loads a whole look gives this row.** A look at 10 kg to
+  30 t, the row all sheeted, gave the same roof chances and damage colours on both trees. Only the
+  load sweep exposes it, which is why the test sweeps.
 
-- A generative model of whole outcomes (the issue's other reading) waits on the learned field
-  (emmettl/bombcad-work#33).
-- The close calls' refined buildings are not reflected in the outcomes.
+## Limits
 
-## Round 2 (25 December 2026): a shared load error, as an option
+- The component network's levels only; the glass and walls networks' chances are not compared.
+- One small scene; a rule change that moves only rare loads could pass. The thresholds sit about
+  1% under today's shares, so a retrain that agrees less well would also fail and need new numbers.
 
-- **Commit b4f54577** (on top, no history rewritten): `Uncertainty.sharedLoadLogSD`, set by
-  `BOMBCAD_SHARED_LOAD_SD`, **0 by default**, at which the code path and the chances are unchanged.
-  Above 0, (sd / band's peak scatter)² of each side's load-scatter variance comes from one
-  district-wide normal per draw, the glass's and walls' alike; each side keeps its own spread.
-  Three new tests (`SharedLoadErrorTests`) pass.
-- **Its size:** no source gives the shared part directly (the leave-one-out scatter is bias and
-  spread together, and the runs' biases were not recorded apart). The held-out runs' median peaks in
-  docs/surrogate-first-look.md give a root mean square of 0.048–0.070 in the log: 0.06 taken as the
-  evidence's value, 0.12 as a high case.
-- **Measured** (square and street, 500 kg, 100 draws): with the yield known, 0.06 widens the
-  district's glass spread about five-fold (reach about 220 m in each → 200–230 m on the square) and
-  0.12 about nine-fold; with the yield within ×1.5, 13–14% and 40–44% wider. Each side's chances move
-  0.006–0.011 on average, a third or less of what a change of random seed does (0.017–0.024); the
-  walls' expected count falls 0.4–0.9% at 0.06 and 1.6–2.4% at 0.12. Table in
-  docs/outcome-spread.md.
-- **Recommendation:** if adopted, 0.06. A change of default would move the chances' digits, so it
-  lands with the full check; the live response needs no retraining. The default is Louis's call.
-- Touched suites re-run with it off: 49 tests in 7 suites pass (glass, walls, explorer, protections, prepared district, spread, shared error).
+## The cell-size term (no change made)
+
+The coordinator asked for evidence on capping the façade surrogate's cell term at its fitted range
+(cell / W^(1/3) of 0.05–0.15 m/kg^(1/3)). For a face in the open, squarely facing the charge,
+Z 5–20, capping would multiply the peak by:
+
+| Cells | 50 kg | 500 kg | 5 t | 500 t |
+| --- | --- | --- | --- | --- |
+| 2 m (explorer square, street) | ×1.70 | ×1.24 | ×1.00 | ×0.75 |
+| 6 m (explorer Beirut) | ×2.67 | ×1.95 | ×1.42 | ×1.00 |
+
+The impulse moves 0.91–1.03 times. With the cap, the open face takes 0.45–0.52 of Kingery–Bulmash's
+reflected peak at every capped step, as in the fit's own regime. The effect on glass and walls was not
+measured. Capping also changes the inputs the live networks are fed, so their agreement with the full
+estimate would need re-judging.
+
+The branch is ready for review.
