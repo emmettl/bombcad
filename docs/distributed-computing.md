@@ -41,7 +41,8 @@ per-case gates, resource locks and resume/publication state.
   [Slower links](#slower-links-wi-fi-and-the-like).
 - **M5 Pro minis (December 2026)** would roughly double, with two, or nearly treble, with four,
   the capacity for independent runs and checks; split over RDMA, one run would gain at most about
-  1.5 to 1.8 times, but could hold grids the Studio cannot. See
+  1.5 to 1.8 times on four minis, 1.9 to 2.4 with the Studio in a ring with them, but could hold
+  grids the Studio cannot. See
   [M5 Pro Mac minis](#m5-pro-mac-minis-december-2026).
 - **Before that, other routes win:** a bigger single GPU, faster single-GPU algorithms, and
   farming out independent runs (sweeps, grid studies, uncertainty), which scales perfectly at any
@@ -77,14 +78,29 @@ should take about 1.8 times as long as the M4 Max over a case (546 ÷ 307), agai
 the CI mini; the structure goes more with GPU cores, 1.6 to 2.0 times by core count alone, before
 any gain per core from the newer chip.
 
-**RDMA over Thunderbolt 5.** Each pair of Macs needs its own cable: there is no switch for it, and
-the Thunderbolt Bridge has to be off for MLX's RDMA backend (JACCL) to use the ports. With three
-ports a mini can reach three others, so four minis make a full mesh with every port used, and the
-Studio can join three of them but not four. Users of MLX report 3.5 to 7.4 GB/s between two Macs in
-practice, larger messages faster, against about 10 GB/s for 80 Gb/s; the latency reported is under
-10 µs (Geerling, below), against about 100 µs over Thunderbolt IP. A split air grid needs a link only to its
-neighbours, so a chain of slabs (Studio, mini, mini, mini, mini) fits the ports; a sum over every
-machine, such as the time step's, can go round the chain.
+**RDMA over Thunderbolt 5.** RDMA works only over a direct cable: there is no switch for it, and
+the Thunderbolt Bridge has to be off. Apple's library for it, JACCL, ships with MLX but also builds
+on its own as a C++ library (sums, minimum and maximum over every Mac, gathering, sending and
+receiving), so a Swift program could use it through a small C++ wrapper without MLX. It connects
+Macs in either of two ways:
+
+- *A full mesh*, a cable between every pair, the lowest latency for anything sent between any
+  two. With three ports a mini can reach three others, so four minis make a full mesh with every
+  port used, and the Studio cannot join it.
+- *A ring*, each Mac cabled only to the two either side; anything for a Mac further round passes
+  through those between, and in ring mode JACCL sends only to a neighbour. It needs two ports a
+  Mac, so the Studio and four minis can all join one ring, and a mini's third port can double the
+  cable to one neighbour (JACCL sends large messages over every cable between two Macs at once).
+
+Users of MLX report 3.5 to 7.4 GB/s between two Macs in practice, larger messages faster, against
+about 10 GB/s for 80 Gb/s; the latency reported is under 10 µs (Geerling, below), against about
+100 µs over Thunderbolt IP.
+
+Turning RDMA on is described two ways. Apple's WWDC26 session on MLX's distribution has a switch
+in System Settings ("Enable RDMA over Thunderbolt", then a restart); MLX's documentation and
+JACCL's own README still say to run `rdma_ctl enable` from Terminal in macOS Recovery. The Settings
+switch is presumably the newer route: try it first, and use Recovery where it is missing. `ibv_devices`
+lists the RDMA ports once it is on.
 
 **Independent runs: the clear win, built.** Sweeps, ensembles, training data and checks need no
 fast link ([Better first](#better-first)), and are where extra Macs pay in proportion. Counting
@@ -112,15 +128,25 @@ large cases (below).
 million cells, 14 ms a step on the M4 Max, about 10 MB across each cut each step), estimated:
 about 6 ms of compute each, plus 1.4 to 2.9 ms of swapping at 3.5 to 7 GB/s if none of it overlaps
 the compute, about 8 to 9 ms a step: 1.5 to 1.8 times the Studio, and 1.2 to 1.4 times over
-Thunderbolt IP. On the 0.25 m grid, about 1.2 to 1.5 times. Early in a run, when
+Thunderbolt IP. On the 0.25 m grid, about 1.2 to 1.5 times. With the Studio in the ring as a fifth
+Mac, given about 1.8 times a mini's share of the cells, the compute is about 4.3 ms and the step
+about 6 to 7 ms: 1.9 to 2.4 times the Studio alone.
+
+A ring costs a split run almost nothing against a mesh. Slabs swap cells only with the slabs
+either side, so if the slabs follow the cables round the ring every swap is between neighbours, as
+in a mesh. What a ring slows is the one sum over every Mac each step, the time step's minimum: about
+2 × (5 − 1) hops of some 10 µs, so roughly 0.1 ms against a few hundredths of a millisecond on a
+mesh, under 2% of a 6 ms step, and hidden altogether if each step uses the previous one's minimum
+with a margin. Only work that sends between Macs that are not neighbours, which a split grid
+does not, would feel the ring. Early in a run, when
 [still air is skipped](air-blast-model.md#skipping-still-air), the slab holding the charge does
 nearly all the work, so these are upper bounds. The real gain is size: four minis pool 96 GB,
 roughly 700 million cells, so a whole district on cells of about 2.3 m instead of 4 m, which the
 Studio's 36 GB cannot hold, in some tens of minutes for 8 s (an estimate from the 4 m run's
 221 s, with five to six times the cells and 1.8 times the steps). It is also the costliest
 change of all: every point in [What makes this solver harder](#what-makes-this-solver-harder-than-a-textbook-case)
-stands, and Swift would reach RDMA through the same verbs interface as MLX's JACCL, whose use
-outside MLX is not yet tried here.
+stands. JACCL's own C++ library would carry the swaps and the sum; its use from Swift is not yet
+tried here.
 
 **Learned models.** RDMA over Thunderbolt 5 was made for MLX's distributed training, and
 [a learned field model](learned-models.md) (emmettl/bombcad-work#33) trains with MLX. Training one
@@ -1142,6 +1168,11 @@ port, with no deadlines.
 - Apple, [Apple unveils a more powerful Mac mini featuring the all-new M6 and M5 Pro](https://www.apple.com/newsroom/2026/08/apple-unveils-a-more-powerful-mac-mini-featuring-the-all-new-m6-and-m5-pro/)
   (August 2026), and EveryMac's [M5 Pro Mac mini specifications](https://everymac.com/systems/apple/mac_mini/specs/mac-mini-m5-pro-15-core-cpu-16-core-gpu-2026-specs.html):
   307 GB/s, 24 GB standard, three Thunderbolt 5 ports.
+- Apple, [WWDC26 session 233](https://developer.apple.com/videos/play/wwdc2026/233/) (2026): JACCL
+  without MLX, mesh and ring, and the System Settings switch for RDMA.
+- MLX, [JACCL's README](https://github.com/ml-explore/mlx/blob/main/mlx/distributed/jaccl/lib/README.md)
+  and [distributed communication](https://github.com/ml-explore/mlx/blob/main/docs/src/usage/distributed.rst):
+  the standalone C++ library, its ring and mesh groups, and `rdma_ctl enable` in Recovery.
 - MLX, [RDMA file transfer over Thunderbolt 5 with JACCL](https://github.com/ml-explore/mlx/issues/3207)
   (2026): 3.5 to 7.4 GB/s measured between Macs, the Thunderbolt Bridge, and a cable between
   every pair.
