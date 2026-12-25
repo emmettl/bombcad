@@ -1,3 +1,98 @@
+# Cloud report: the damage judgement's SDOF responses on the GPU, 25 December 2026
+
+Branch `cloud/sdof-gpu`, built on `cloud/blast-engine-review` at 37ad473b (so it carries that
+branch's eight commits, and its SDOF integrator with `lowestAfterPeak` and the sheeted roof rule
+now the default). A cloud session on Linux: BlastModel and its tests were built and run here
+(Swift 6.4); **BlastCore, the Metal kernel and the app were not built or run.** The Metal is only
+syntax-checked (clang as OpenCL C++ with a shim), and its logic run on this CPU in float by
+compiling the same source as C++.
+
+The blast engine review's own report follows this one, unchanged.
+
+## What it is
+
+An opt-in, off by default: `BOMBCAD_SDOF_GPU=1` in the environment of `BombCAD`, `scenebench` or
+`blastbench` answers the damage judgement's single-degree-of-freedom responses in batches on the
+GPU, a thread each, stepped as `SDOFSystem.integrate` steps them but in float. Without it nothing
+runs differently.
+
+- `Sources/BlastModel/SDOFBatch.swift`: the engine protocol, the jobs packed as the kernel reads
+  them, the answers turned back into `SDOFResponse`s (times from step counts in double, as the CPU
+  measures them), and `SDOFBatch.judged`, which runs a judgement once collecting the systems and
+  loads it asks for (each answered by a stand-in at rest), has the engine answer them, and runs it
+  again on the answers. The walls' chances take one more round (a screening pass, then the draws).
+  Anything left unanswered is integrated on the CPU, so the result is always whole.
+- `Sources/BlastModel/EnvelopeSDOF.swift`: `SDOFSystem.stepping` (the substeps, h and step counts,
+  taken out of `integrate` unchanged, so CPU and GPU take the same steps); the memo can collect, and
+  a judgement's own memo sits over the caller's so stand-ins never reach a memo another thread may
+  be using.
+- Hooked in at `EnvelopeDamageAssessment.assess(loads:)` (the end-of-run judgement, the quick
+  estimate's full look, threshold refinement, the budget) and `structureProbabilities` (the walls'
+  and roofs' chances).
+- `Sources/BlastCore/Shaders/SDOFBatch.metal` (its own library, like LiveDrag.metal) and
+  `Sources/BlastCore/SDOFBatchGPU.swift` (longest jobs first, chunks of at most 32 M pressures, a
+  command buffer each); `installIfRequested()` called at the start of the app, `scenebench` and
+  `blastbench`.
+- `Scripts/sdof_batch/host.cpp`: the kernel's source compiled as C++, for checking it without Metal.
+- Brown's integral is kept over the peak stress, rescaled when the peak rises, not over the
+  strength: (σ/S)ⁿ underflows float for a pane whose strength is set out of reach, which first gave
+  equivalent stresses of 0. Found by the host check.
+- `docs/performance.md`: a section under Districts, and the "Where the time goes" row.
+- `Scripts/check-shader-mirrors.py`: SDOFBatch.metal is its own library. Both structs pair (112 and
+  80 bytes).
+
+## Test results (Linux)
+
+- `swift test`, the whole BlastModel suite: **1,125 tests in 229 suites passed** (1,121 before plus
+  four new), so the integrator's refactor changes nothing with the option off. The memo's last
+  change was followed by the 55 tests of the SDOF, envelope, hazard, glass and prepared-district
+  suites, which passed.
+- `SDOFBatchTests.sameAnswersSameJudgement`: an engine answering with the CPU's own double gives a
+  judgement and walls' chances identical to the bit, also when it answers only two jobs in three,
+  and the caller's memo keeps the answers and no stand-in.
+- `SDOFBatchTests.kernelInFloat` (with `BOMBCAD_SDOF_HOST_KERNEL` set to the built `host.cpp`): a row of
+  eight blocks of every wall construction, roofs of sheeting and concrete, glazing plain,
+  laminated and filmed, at 100, 500 and 2,000 kg:
+
+  | Charge | Responses (brittle, yielded, cracked, lost) | Worst peak deflection | Worst equivalent stress | Levels, failures differing | Walls' chances |
+  |---|---|---|---|---|---|
+  | 100 kg | 429 (300, 19, 1, 67) | 2.7 × 10⁻⁵ | 1.5 × 10⁻⁶ | 0 of 168, 0 | same |
+  | 500 kg | 414 (288, 57, 14, 135) | 2.5 × 10⁻⁵ | 8.3 × 10⁻⁷ | 0 of 168, 0 | same |
+  | 2,000 kg | 392 (272, 72, 16, 193) | 2.3 × 10⁻⁵ | 9.7 × 10⁻⁷ | 0 of 168, 0 | same |
+
+  Deflections relative to the larger of peak and rebound; stresses relative.
+- Metal syntax check: no errors (the check catches a misspelt member when one is put in).
+- `check-shader-mirrors.py`, its tests, the split tests, `check-affected` tests,
+  `check-test-deadlines.py`, `check-doc-links.py`, `test-sdof.py`: pass. `swift format lint
+  --strict` on the changed files: clean.
+
+## What the Studio needs to do
+
+1. Build (`make build-strict`): `SDOFBatchGPU.swift`, the BlastCore tests and the three
+   `installIfRequested()` calls have never been compiled.
+2. `swift test --filter SDOFBatchGPUTests`: the GPU against the CPU on the same row (expects peaks
+   within 0.5% and at most one component in fifty judged otherwise; the host check saw none).
+   `BOMBCAD_SDOF_GPU_TIMING=200000` adds a timing of 200,000 responses, GPU against all the cores.
+3. Time the real thing with and without `BOMBCAD_SDOF_GPU=1`: `scenebench district-compare` on
+   Beirut (the judgement's line, 40 to 50 s on the CPU in October) and `BombCAD live-bench` (the
+   full estimate on let-go, 13.5 s). Compare the damage too: on a district a few components near a
+   threshold may well fall the other side.
+4. Watch for a GPU timeout on Beirut's batch (each chunk is one command buffer; split smaller if
+   need be).
+
+## Limitations and open points
+
+- **Its speed is not known.** The judgement's work other than the integration runs twice, and if
+  it is a large share of the 40 to 50 s the gain is bounded by it.
+- The glass's chances (`glassProbabilities`, their own pane tables) and responses outside a
+  judgement stay on the CPU.
+- Float, not double: the GPU may also fuse multiply-adds that the host check did not, so its last
+  bits can differ from the host's too.
+- No release-notes fragment: it is an environment switch for timing, not a change a user sees.
+  Making it the default would be Louis's decision, after the Studio's numbers.
+
+---
+
 # Cloud report: blast engine review, 24 December 2026 (two rounds)
 
 Branch `cloud/blast-engine-review`, from main at 540ce86b. A cloud session on Linux: BlastModel and

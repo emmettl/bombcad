@@ -49,6 +49,8 @@ func fixture(count: Int, spacing: Float) throws -> Scenario {
 @main
 enum SceneBench {
     static func main() throws {
+        // `BOMBCAD_SDOF_GPU=1`: damage judgements' SDOF responses in batches on the GPU (opt-in).
+        SDOFBatchGPU.installIfRequested()
         let args = Array(CommandLine.arguments.dropFirst())
         if args.first == "envelopes" {
             try EnvelopeBenchmark.run(Array(args.dropFirst()))

@@ -921,6 +921,40 @@ used only the GPU; two rounds, within 1%):
   apart), and their threads raise the load average to 10 to 13 while they run; they are the rows
   most moved by others' work on the CPU (the second run's full look took 85 s at a load of 49).
 
+### The judgement's SDOF responses on the GPU (opt-in, 25 December 2026)
+
+Every wall, roof and pane the judgement looks at is one single-degree-of-freedom integration
+(`SDOFSystem.integrate`, in double, a few thousand velocity Verlet steps each), and they are
+independent of each other. `BOMBCAD_SDOF_GPU=1` in the environment of `BombCAD`, `scenebench` or
+`blastbench` answers them in batches on the GPU instead (`SDOFBatch` in BlastModel,
+`SDOFBatchGPU` and `Shaders/SDOFBatch.metal` in BlastCore), a thread each, stepped as the CPU
+steps them but in float. It is off by default, and without it nothing changes.
+
+- **How a judgement reaches it.** `EnvelopeDamageAssessment.assess(loads:)` and the walls' and
+  roofs' chances (`structureProbabilities`) are run once with every response they ask for noted
+  and answered by a stand-in at rest; the batch then answers them all on the GPU; and the
+  judgement is run again on the answers. The chances ask for their draws only after a screening
+  pass, so they take one more round. Anything not answered by then is integrated on the CPU as
+  before. Everything other than the responses is still the CPU's, and is done twice.
+- **What it changes.** Float in place of double. Checked on Linux by compiling the kernel's own
+  source as C++ and running it in float (`Scripts/sdof_batch/host.cpp`, `SDOFBatchTests`): on a
+  row of eight blocks of every construction, glazing plain, laminated and filmed, at 100, 500 and
+  2,000 kg (392 to 429 responses each, a quarter to half of them losing their resistance), the
+  peak deflections agree within 3 parts in 100,000, glass's equivalent stresses within 2 parts in
+  a million, and no component's level, failure or failure time differs, nor any wall's or roof's
+  chance. A district has hundreds of thousands of components, so a few near a threshold may fall
+  the other side of it; that has not been measured.
+- **Brown's integral is kept over the peak stress**, not the strength, and rescaled when the peak
+  rises: (σ/S)ⁿ underflows float for a pane whose strength is set out of reach (judged only for
+  its equivalent stress), which first gave equivalent stresses of 0.
+- **Not yet measured:** its speed. It has not been built with Metal. Time
+  `scenebench district-compare` (the judgement's line) and `BombCAD live-bench` (the full
+  estimate on let-go) with and without it on the Studio. The collecting run's own cost is in
+  `SDOFBatch.lastReport`; if the judgement's work other than the integration is a large part of
+  its 40 to 50 s, the gain is bounded by it.
+- **Not covered:** the glass's chances (`glassProbabilities`, their own response tables) and
+  responses asked for outside a judgement stay on the CPU.
+
 ## The slab benchmark
 
 With shells (`blastbench slab --shells 2,1`), 80 ms of the validation slab takes 0.4 s and 0.9 s
@@ -1172,7 +1206,7 @@ gain less. Its larger memory (up to 128 GB) matters more: it holds a street grid
 | Air solved long after it matters                  | Already frozen once quiet; could be frozen region by region |
 | Idle substep dispatches in coupled runs           | Now sized every 64 steps; worth about 3%, too little for indirect dispatch (below) |
 | Concrete law costlier than the von Mises material | Profile it; the power functions in the rate and compression laws are the next suspects |
-| A district's end-of-run damage judgement, 40 to 50 s on the CPU after a 228 s run (23 October 2026) | Profile it |
+| A district's end-of-run damage judgement, 40 to 50 s on the CPU after a 228 s run (23 October 2026) | Profile it; its SDOF responses on the GPU, opt-in and not yet timed ([above](#the-judgements-sdof-responses-on-the-gpu-opt-in-25-december-2026)) |
 
 Shells and the skipping of still air are done. Adaptive refinement is the one left that would
 change what is feasible.

@@ -1,3 +1,4 @@
+import BlastCore
 import SwiftUI
 
 #if os(macOS)
@@ -23,6 +24,8 @@ enum BombCADMain {
             // A worker's connection that drops must fail a write, not end the process: the models it
             // ran carry on here (see `ResilientFrameConsumer`).
             signal(SIGPIPE, SIG_IGN)
+            // `BOMBCAD_SDOF_GPU=1`: damage judgements' SDOF responses in batches on the GPU (opt-in).
+            SDOFBatchGPU.installIfRequested()
             let arguments = Array(CommandLine.arguments.dropFirst())
             switch arguments.first {
             case "run":
