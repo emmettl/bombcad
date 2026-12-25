@@ -947,11 +947,14 @@ steps them but in float. It is off by default, and without it nothing changes.
 - **Brown's integral is kept over the peak stress**, not the strength, and rescaled when the peak
   rises: (σ/S)ⁿ underflows float for a pane whose strength is set out of reach (judged only for
   its equivalent stress), which first gave equivalent stresses of 0.
-- **Not yet measured:** its speed. It has not been built with Metal. Time
-  `scenebench district-compare` (the judgement's line) and `BombCAD live-bench` (the full
-  estimate on let-go) with and without it on the Studio. The collecting run's own cost is in
-  `SDOFBatch.lastReport`; if the judgement's work other than the integration is a large part of
-  its 40 to 50 s, the gain is bounded by it.
+- **Measured on the Studio (25 December 2026): slower, and no different.** Beirut's near box
+  (`district-compare` at 0.5 kt, radius 1,320 m, 4 m refined to 2 m under the auto ceiling, 3 s;
+  3,012 buildings, 162,086 components), run alternately without and with `BOMBCAD_SDOF_GPU=1`,
+  twice each, at a load average of 10 to 18. The judgement took 8.4 and 6.3 s on the CPU, and
+  11.1 and 10.9 s with the GPU's batch. The batch takes the CPU's time from 110–113 s to 42–43 s
+  of user time, so the judgement's other work, done twice, and the collecting rounds outweigh the
+  integration it saves. Every building's levels, glass and chances came out the same with and
+  without it. The app's full estimate on let-go (`BombCAD live-bench`) was not timed.
 - **Not covered:** the glass's chances (`glassProbabilities`, their own response tables) and
   responses asked for outside a judgement stay on the CPU.
 
@@ -1206,7 +1209,7 @@ gain less. Its larger memory (up to 128 GB) matters more: it holds a street grid
 | Air solved long after it matters                  | Already frozen once quiet; could be frozen region by region |
 | Idle substep dispatches in coupled runs           | Now sized every 64 steps; worth about 3%, too little for indirect dispatch (below) |
 | Concrete law costlier than the von Mises material | Profile it; the power functions in the rate and compression laws are the next suspects |
-| A district's end-of-run damage judgement, 40 to 50 s on the CPU after a 228 s run (23 October 2026) | Profile it; its SDOF responses on the GPU, opt-in and not yet timed ([above](#the-judgements-sdof-responses-on-the-gpu-opt-in-25-december-2026)) |
+| A district's end-of-run damage judgement, 40 to 50 s on the CPU after a 228 s run (23 October 2026) | Profile it; its SDOF responses on the GPU, opt-in, were slower on the near box ([above](#the-judgements-sdof-responses-on-the-gpu-opt-in-25-december-2026)) |
 
 Shells and the skipping of still air are done. Adaptive refinement is the one left that would
 change what is feasible.
