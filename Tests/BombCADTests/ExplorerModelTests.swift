@@ -9,7 +9,7 @@ import simd
 /// The explorer in the app (emmettl/bombcad-work#114; docs/explorer.md): the square opened, the wave
 /// worked out with its captions, the layers coloured, and the comparisons against a pinned picture.
 @MainActor
-@Suite("The explorer", .serialized, .hangLimit)
+@Suite("The explorer", .serialized)
 struct ExplorerModelTests {
     /// Waits for the estimate, the wave and the fire to settle.
     func settle(_ model: SimulationModel) async throws {
@@ -21,7 +21,13 @@ struct ExplorerModelTests {
         }
     }
 
-    @Test("Opens the square, plays the wave with captions, colours each layer and compares")
+    /// Its own, longer hang limit: the suite's ten minutes are the shortest that applies, and this
+    /// test does the most (the estimate, the wave, every layer and the comparisons). Alone it takes
+    /// about 220 s; in the full `make check` at load averages of 25 to 60 it took 604 and 615 s on
+    /// 25 Dec 2026, which stopped the 0.10.0 release. Nothing it asserts changes.
+    @Test(
+        "Opens the square, plays the wave with captions, colours each layer and compares",
+        .timeLimit(.minutes(30)))
     func square() async throws {
         let model = SimulationModel(document: ProjectDocument.newProject())
         try await settle(model)
@@ -107,7 +113,7 @@ struct ExplorerModelTests {
         #expect(!model.explorerWarmRamp && model.previewsWhileDragging && model.liveWaveDragCoarsening == 2)
     }
 
-    @Test("Opens the street at its named places; Beirut asks to be downloaded first")
+    @Test("Opens the street at its named places; Beirut asks to be downloaded first", .hangLimit)
     func streetAndBeirut() async throws {
         let model = SimulationModel(document: ProjectDocument.newProject())
         try await settle(model)
@@ -134,7 +140,7 @@ struct ExplorerModelTests {
         explorer.close()
     }
 
-    @Test("Protections: a wall put and dragged, glass and the people thrown at, the stand-off")
+    @Test("Protections: a wall put and dragged, glass and the people thrown at, the stand-off", .hangLimit)
     func protections() async throws {
         let model = SimulationModel(document: ProjectDocument.newProject())
         model.learnedDefaults = UserDefaults(suiteName: "ExplorerModelTests.protections")!
@@ -191,8 +197,8 @@ struct ExplorerModelTests {
     }
 
     @Test(
-        "Best for a budget: the stand-off offered, the search seen, its best judged and shown, then taken away"
-    )
+        "Best for a budget: the stand-off offered, the search seen, its best judged and shown, then taken away",
+        .hangLimit)
     func budget() async throws {
         let model = SimulationModel(document: ProjectDocument.newProject())
         model.learnedDefaults = UserDefaults(suiteName: "ExplorerModelTests.budget")!
@@ -225,7 +231,7 @@ struct ExplorerModelTests {
         try await settle(model)
     }
 
-    @Test("The speed plays a wave in about five seconds")
+    @Test("The speed plays a wave in about five seconds", .hangLimit)
     func speed() {
         #expect(ExplorerModel.speed(for: 0.8) == .quarter)
         #expect(ExplorerModel.speed(for: 12) == .realTime)
