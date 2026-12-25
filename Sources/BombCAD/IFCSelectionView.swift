@@ -259,8 +259,8 @@ struct IFCSelectionView: View {
             .onChange(of: building) { storey = "*" }
             .onDisappear { conversion?.cancel() }
             .fileExporter(
-                isPresented: $exportingReview, document: ImportReportDocument(text: failures?.report ?? ""),
-                contentType: .plainText, defaultFilename: "\(filename)-geometry-review.txt"
+                isPresented: $exportingReview, item: ImportReportDocument(text: failures?.report ?? ""),
+                contentTypes: [.plainText], defaultFilename: "\(filename)-geometry-review.txt"
             ) { result in
                 if case .failure(let failure) = result { error = failure.localizedDescription }
             }

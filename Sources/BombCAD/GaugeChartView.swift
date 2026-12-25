@@ -89,8 +89,8 @@ struct GaugeChartView: View {
             )
         }
         .fileExporter(
-            isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } }), document: export,
-            contentType: .commaSeparatedText, defaultFilename: "BombCAD results"
+            isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } }), item: export,
+            contentTypes: [.commaSeparatedText], defaultFilename: "BombCAD results"
         ) { result in
             if case .failure(let error) = result {
                 exportError = "Could not save the results: \(error.localizedDescription)"

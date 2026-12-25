@@ -104,7 +104,7 @@ struct RunComparisonView: View {
         .onChange(of: baselineID) { gaugeKey = baseline?.gauges.first?.key }
         .fileExporter(
             isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } }),
-            document: export, contentType: .commaSeparatedText, defaultFilename: "BombCAD saved run"
+            item: export, contentTypes: [.commaSeparatedText], defaultFilename: "BombCAD saved run"
         ) { result in
             if case .failure(let error) = result { exportError = error.localizedDescription }
         }
