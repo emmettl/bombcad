@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The search for the least costly set of changes that meets a hazard target (roadmap, Horizons 6;
 /// docs/protective-design.md, "The search"), as the prototype's (`Scripts/protective/search.py`)
@@ -103,30 +104,24 @@ public enum ProtectionSearch {
     }
 
     /// The chances asked so far, so that a search asks each once.
-    final class ChanceCache: @unchecked Sendable {
+    final class ChanceCache: Sendable {
         struct Key: Hashable {
             var site: [Int]
             var side: Int
             var option: Int
         }
-        private let lock = NSLock()
-        private var known: [Key: Double] = [:]
+        private let known = Mutex<[Key: Double]>([:])
         private let chance: @Sendable ([Int], Int, Int) -> Double
 
         init(_ chance: @escaping @Sendable ([Int], Int, Int) -> Double) { self.chance = chance }
 
+        /// Asked outside the lock, as before, so that searches on other threads are not held up
+        /// while one chance is worked out.
         func value(_ site: [Int], _ side: Int, _ option: Int) -> Double {
             let key = Key(site: site, side: side, option: option)
-            lock.lock()
-            if let value = known[key] {
-                lock.unlock()
-                return value
-            }
-            lock.unlock()
+            if let value = known.withLock({ $0[key] }) { return value }
             let value = chance(site, side, option)
-            lock.lock()
-            known[key] = value
-            lock.unlock()
+            known.withLock { $0[key] = value }
             return value
         }
     }
