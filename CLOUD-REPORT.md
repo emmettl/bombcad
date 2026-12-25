@@ -54,3 +54,24 @@ Two commits.
 - A generative model of whole outcomes (the issue's other reading) waits on the learned field
   (emmettl/bombcad-work#33).
 - The close calls' refined buildings are not reflected in the outcomes.
+
+## Round 2 (25 December 2026): a shared load error, as an option
+
+- **Commit b4f54577** (on top, no history rewritten): `Uncertainty.sharedLoadLogSD`, set by
+  `BOMBCAD_SHARED_LOAD_SD`, **0 by default**, at which the code path and the chances are unchanged.
+  Above 0, (sd / band's peak scatter)² of each side's load-scatter variance comes from one
+  district-wide normal per draw, the glass's and walls' alike; each side keeps its own spread.
+  Three new tests (`SharedLoadErrorTests`) pass.
+- **Its size:** no source gives the shared part directly (the leave-one-out scatter is bias and
+  spread together, and the runs' biases were not recorded apart). The held-out runs' median peaks in
+  docs/surrogate-first-look.md give a root mean square of 0.048–0.070 in the log: 0.06 taken as the
+  evidence's value, 0.12 as a high case.
+- **Measured** (square and street, 500 kg, 100 draws): with the yield known, 0.06 widens the
+  district's glass spread about five-fold (reach about 220 m in each → 200–230 m on the square) and
+  0.12 about nine-fold; with the yield within ×1.5, 13–14% and 40–44% wider. Each side's chances move
+  0.006–0.011 on average, a third or less of what a change of random seed does (0.017–0.024); the
+  walls' expected count falls 0.4–0.9% at 0.06 and 1.6–2.4% at 0.12. Table in
+  docs/outcome-spread.md.
+- **Recommendation:** if adopted, 0.06. A change of default would move the chances' digits, so it
+  lands with the full check; the live response needs no retraining. The default is Louis's call.
+- Touched suites re-run with it off: 49 tests in 7 suites pass (glass, walls, explorer, protections, prepared district, spread, shared error).

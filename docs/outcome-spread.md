@@ -73,11 +73,10 @@ shows which buildings break changing from one draw to the next, not how much bre
   surrogate's scatter about BombCAD's runs. They do not cover the runs' own errors against
   measurement, nor a bias shared by every building, which is what the layers' "How sure?" lines
   describe.
-- **Independent draws understate a shared error.** Each side's load error is drawn on its own. A
-  real error of the estimate is largely shared at a given distance (the same wave, the same fit), so
-  with the yield known the spread of the district's totals shown here is likely too narrow. A
-  shared, district-wide load-error draw would widen it, but would also change the chances
-  themselves, so it is the user's decision and is not done here.
+- **Independent draws understate a shared error.** By default each side's load error is drawn on
+  its own. A real error of the estimate is partly shared across a district (the same wave, the same
+  fit), so with the yield known the spread of the district's totals shown here is likely too narrow.
+  A shared load error is built as an option, off by default ([below](#a-shared-load-error-an-option-25-december-2026)).
 - **Glass and walls move together only through the yield and strengths.** Within one draw a side's
   load error is drawn separately for its glass and for its walls, as the chances always have been,
   so a side can break its glass at the low end of its load and damage its walls at the high end.
@@ -88,6 +87,69 @@ shows which buildings break changing from one draw to the next, not how much bre
 - **Not built or seen yet.** The explorer's toggle, picker and words are unbuilt here; the colours
   reuse the explorer's warm scale and codes, which are unchanged. The cost of keeping the draws was
   not measurable on this box's debug build; it should be timed on the Mac.
+
+## A shared load error, an option (25 December 2026)
+
+**What it does.** `Uncertainty.sharedLoadLogSD` (the environment's `BOMBCAD_SHARED_LOAD_SD` where an
+uncertainty is made with the default) draws part of every side's load scatter once a draw for the
+whole district, the glass's and the walls' alike, and the rest for the side as before. In a band
+whose peak scatter is s, the shared part takes (sharedLoadLogSD / s)² of the variance, at most all
+of it, and the impulse the same share. Each side's own error keeps its spread, so each side's
+chances are the same in expectation; what changes is that the district's totals move together from
+one draw to the next. At 0, the default, the code takes the path it always did and the chances are
+unchanged to the bit.
+
+**Its size.** No source gives the shared part directly: the load scatter the chances draw is each
+fit run's root mean square error held out of the others, "bias and spread together", and the runs'
+biases were not recorded apart. The nearest evidence is the held-out runs' median peaks over the
+runs' in [the first look's record](surrogate-first-look.md): the streets held out read 1.07, 1.05,
+1.04 and 0.98 of their runs by band and the made-up districts held out 1.01, 0.98 and 0.92 (both on
+the terms of 25 October 2026, before the outline's), and Beirut's clear-top references 1.04, 1.08
+and 1.09 at 0.2, 0.5 and 1.1 kt on the deep-city terms. Their logarithms' root mean square is 0.048
+and 0.070, 0.056 together. **0.06** is taken as the evidence's value and **0.12** as a high case,
+since the streets' and made-up medians are pooled over several runs and so understate one run's
+bias. Against the adopted bands' peak scatter (0.41 within Z 7, 0.19–0.27 beyond), 0.06 is 2–10% of
+the variance and 0.12 is 9–40%. A shared bias of known sign (Beirut's over-read at 1–2 km) is a
+correction to the fit, not scatter, and is not what this draws.
+
+**Measured** on this box, 100 draws, each scene with its 500 kg charge on 2 m cells. "Glass spread"
+is the 10th to 90th percentile of the district's glass draw by draw (each side none 0, some ½,
+blown in 1); the reach and walls are the picked mildest and worst; "chances moved" is each side's
+chance of being blown in, and each building's of walls damaged, against the same scene at 0, mean
+over the district (largest in brackets). For scale, a different random seed at 0 moves them 0.017–0.019
+(0.19–0.22) and 0.013–0.024.
+
+| Scene, yield | Shared | Glass spread | Windows break to | Walls damaged | Blown-in chances moved | Walls' chances moved |
+|---|---|---|---|---|---|---|
+| Square, known | 0 | 466–488 | about 220 m | 86–97 | | |
+| | 0.06 | 424–528 | 200–230 m | 80–99 | 0.007 (0.07) | 0.005 |
+| | 0.12 | 383–575 | 180–250 m | 72–105 | 0.011 (0.09) | 0.008 |
+| Street, known | 0 | 619–641 | 190–200 m | 363–384 | | |
+| | 0.06 | 577–686 | 180–200 m | 342–402 | 0.006 (0.07) | 0.010 |
+| | 0.12 | 514–745 | 170–230 m | 309–420 | 0.008 (0.10) | 0.015 |
+| Square, ×1.5 | 0 | 386–573 | 200–240 m | 70–114 | | |
+| | 0.06 | 362–574 | 180–250 m | 70–113 | 0.007 (0.06) | 0.005 |
+| | 0.12 | 323–593 | 160–260 m | 66–114 | 0.011 (0.11) | 0.009 |
+| Street, ×1.5 | 0 | 526–746 | 170–220 m | 305–448 | | |
+| | 0.06 | 507–758 | 170–220 m | 293–445 | 0.006 (0.09) | 0.009 |
+| | 0.12 | 464–772 | 150–220 m | 278–450 | 0.008 (0.10) | 0.016 |
+
+- **With the yield known it is most of the spread**: at 0.06 the glass spread is about five times as
+  wide (22 to 104 on the square, 22 to 109 on the street), at 0.12 about nine times.
+- **With the yield within ×1.5 it adds a little**: 13–14% wider at 0.06, 40–44% at 0.12.
+- **The chances hardly move**: a third or less of what a change of seed does, at either size. The
+  sides expected blown in over the district move by 0.3% or less with the yield known, and by
+  0.5–1.1% at 0.06 and 0.6–1.8% at 0.12 with it uncertain. The walls' expected count falls slightly
+  with the size, by 0.4–0.9% at 0.06 and 1.6–2.4% at 0.12 (88.6 against 90.7 buildings on the
+  square, yield known), since a building's walls take the worst of its sides and the shared part makes
+  its sides' errors more alike.
+
+**Recommendation.** At 0.06 the option does what this stage needs, an honest spread when the
+yield is known, for almost no change to the chances; 0.12 widens it further but moves the walls'
+expected count by up to 2.4%, on the evidence of pooled medians alone. If adopted, 0.06 is the value to take.
+Because the chances' digits change (a different draw), a change of default would land with the
+full check, not the bit-identical digests; the live response's networks need no retraining, since
+the chances they learned are unchanged in expectation. The default is the user's decision.
 
 ## Where it is
 
@@ -103,6 +165,6 @@ shows which buildings break changing from one draw to the next, not how much bre
 ## Next
 
 - See it on a real screen, and time a full look with and without the draws on the Studio.
-- Decide whether a shared load-error draw belongs in the chances (above).
+- Decide whether the shared load error is turned on, at 0.06 (above).
 - The issue's other half, a generative model of whole outcomes, waits on the learned field
   (emmettl/bombcad-work#33), as the issue says.
