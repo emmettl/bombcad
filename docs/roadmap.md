@@ -61,16 +61,47 @@ model is judged against it, or against the full estimate, before it becomes a de
 default is the user's decision. The numerical models are finished where a live layer needs them,
 and otherwise held. Each stage ends with something a user gets, or with a recorded stop. The plan
 as it stood item by item before 11 October 2026, with the account of each step, is in the
-[roadmap history](roadmap-history.md). This page was last refreshed on 2 November 2026, after
-releases 0.7.2 to 0.7.5 and 0.8.0 ([0.7.2's notes](release-notes/0.7.2.md),
+[roadmap history](roadmap-history.md). This page was last refreshed on 23 December 2026, after
+releases 0.7.2 to 0.7.5, 0.8.0 and 0.9.0 ([0.7.2's notes](release-notes/0.7.2.md),
 [0.7.3's](release-notes/0.7.3.md), [0.7.4's](release-notes/0.7.4.md),
-[0.7.5's](release-notes/0.7.5.md), [0.8.0's](release-notes/0.8.0.md)).
+[0.7.5's](release-notes/0.7.5.md), [0.8.0's](release-notes/0.8.0.md),
+[0.9.0's](release-notes/0.9.0.md)).
 
 ### At a glance
 
 *Waits on the user* marks a step that needs the user's decision, hands or data.
 
-**Landed since 24 October**
+**Landed since 2 November**
+- **Protective design you can push around** ([protective design](protective-design.md)): the hazard
+  to people from thrown glass, and a barrier wall, film or laminated glass and the stand-off dragged
+  on the live model, judged against the full estimate
+  ([`1f2e4aff`](https://github.com/emmettl/bombcad/commit/1f2e4aff)). **Best for a Budget** finds
+  the walls, glazing and stand-off that leave the fewest people hurt for a given spend
+  ([`aa899f79`](https://github.com/emmettl/bombcad/commit/aa899f79),
+  [the best protection for a budget](protective-design.md#the-best-protection-for-a-budget-3-november-2026)).
+  The drag preview reads each façade in three bands by distance, with the glass networks retrained
+  on the user's decision of 8 November 2026
+  ([`a53b3d4b`](https://github.com/emmettl/bombcad/commit/a53b3d4b),
+  [three façade bands](learned-models.md#three-façade-bands-the-glass-networks-retrained-4-november-2026)).
+  Shipped in 0.9.0. Illustrative.
+- **The charge from the damage, further:** a district from File ▸ New District keeps its place on
+  the map, so a survey in longitudes and latitudes lands on its buildings
+  ([`3d41bdca`](https://github.com/emmettl/bombcad/commit/3d41bdca)). Shipped in 0.9.0.
+- **The reference corpus by active learning** ([learned models](learned-models.md)): the next runs
+  chosen where the networks are least sure, the built-in scenes checked against the networks'
+  training range, and what lies outside it left to the CPU's preview
+  ([`fd109ae3`](https://github.com/emmettl/bombcad/commit/fd109ae3),
+  [`ff8c24af`](https://github.com/emmettl/bombcad/commit/ff8c24af)). Shipped in 0.9.0.
+- **Terrain explosions, experimental** ([the quarry face](hillside-blast.md),
+  [the ridge cut](ridge-cut.md)): File ▸ New Quarry Face fires a stylised strip of about 117,000
+  blocks down a quarry face, played as it is computed
+  ([`37457b1f`](https://github.com/emmettl/bombcad/commit/37457b1f)), and File ▸ New Ridge Cut fires
+  a notch through a ridge ([`47d105b`](https://github.com/emmettl/bombcad/commit/47d105b)). Rounds
+  of look work followed to 14 November 2026
+  ([`540ce86b`](https://github.com/emmettl/bombcad/commit/540ce86b)). Not yet released.
+  Illustrative: stylised beds, joints and firings for the eye, not a blast-design aid.
+
+**Landed 24 October to 2 November**
 - **The explorer, for someone new to blast** ([the explorer](explorer.md)): a new window opens on a
   simpler mode (View ▸ Explore). A charge is put in a made-up town square of 398 buildings
   ([`ca050462`](https://github.com/emmettl/bombcad/commit/ca050462)), a made-up high street of 781,
@@ -145,30 +176,28 @@ releases 0.7.2 to 0.7.5 and 0.8.0 ([0.7.2's notes](release-notes/0.7.2.md),
   [the full run's top](hybrid-far-field.md#the-full-runs-top-drains-its-far-loads-25-october-2026)).
 
 **Now**
-- **Interactive first.** The explorer's polish is in, and stopped for review. Next, the live models
-  take over what still waits on the CPU.
-- **Protective design you can push around:** the hazard to people from thrown glass, then a
-  barrier, film or laminated glass and the stand-off dragged on the live model, judged against the
-  full estimate ([protective design](protective-design.md)). Running now.
-- **The reference corpus by active learning:** the solver chooses its next runs where the networks
-  are least sure, judged against a fixed round of the same cost on held-out scenes, the explorer's
-  square and street among them. Running now.
+- **0.10.0**, with the quarry face and the ridge cut as experimental, illustrative scenes.
+- **The terrain explosions until they look strong.** On the user's word of 23 December 2026 the
+  look work carries on after 0.10.0, through what the last rounds left: crags that still read as
+  blocks in straight courses from a little way off, flat scree in shade, and the dust's dark band
+  and haze in places ([stage 3q](hillside-blast.md#stage-3q-weathered-crags-outcrop-ends-without-points-and-crushed-gravel-14-november-2026),
+  [stage 3r](hillside-blast.md#stage-3r-a-dust-bank-with-depth-14-november-2026),
+  [the ridge's 3r](ridge-cut.md#stage-3r-a-plume-that-leans-a-calmer-haze-and-the-crest-out-of-the-fog-14-november-2026)).
+  The ridge crest's bedding lines *wait on the user*. Every frame so far was made offscreen; a
+  look on a real screen comes first.
 - **The thin client: view on a laptop, solve on the Studio** ([what is
-  drawn](distributed-computing.md#what-is-drawn-over-the-scene-24-october-2026)). A run that ended
-  while its link was down now hands over its setup and result
-  ([`fd0d7f55`](https://github.com/emmettl/bombcad/commit/fd0d7f55)). The run on the MacBook
-  *waits on the user*.
+  drawn](distributed-computing.md#what-is-drawn-over-the-scene-24-october-2026)). The run on the
+  MacBook *waits on the user*.
 
 **Next**
-- **The iPad as a live estimator on its own**, with the live models on the device.
-- **The charge from the damage, further:** the far field's buildings marked, a survey loaded into
-  the panel, and the marks saved with the project.
+- **One sitting with the devices** *waits on the user*: the iPad as a live estimator on its own
+  (the benchmark is built and waits for the device run), the iPad viewer's run over real Wi-Fi,
+  the MacBook run above, and VoiceOver on a real screen
+  ([its checklist](native-interface-review.md#voiceover-on-a-real-screen)).
 - **The learned field model** ([learned models](learned-models.md#field-model-2-in-the-app-23-october-2026)):
   field model 2, an option, off, gives the peak at every storey's façades
   ([`038da0a3`](https://github.com/emmettl/bombcad/commit/038da0a3)). Whether it becomes the
   default *waits on the user*. Training on the PCs carries on as the learned models' common ground.
-- **VoiceOver on a real screen:** the offscreen pass is done; the walk-through on a real screen
-  ([its checklist](native-interface-review.md#voiceover-on-a-real-screen)) *waits on the user*.
 
 **Later**
 - **A spread of outcomes, shown:** several plausible results at once.
