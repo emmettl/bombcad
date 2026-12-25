@@ -19,7 +19,8 @@ struct AccessibilityLabelTests {
     @Test("Every icon-only Remove or Duplicate button names what it acts on")
     func iconButtonsNameTheirObject() throws {
         var bare: [String] = []
-        for file in try FileManager.default.contentsOfDirectory(atPath: Self.folder.path(percentEncoded: false))
+        for file in try FileManager.default.contentsOfDirectory(
+            atPath: Self.folder.path(percentEncoded: false))
         where file.hasSuffix(".swift") {
             let lines = try Self.source(file).components(separatedBy: "\n")
             for (index, line) in lines.enumerated()
