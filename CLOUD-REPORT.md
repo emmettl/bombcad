@@ -101,8 +101,8 @@ EnvelopeDamage and the other files that open branches change were left alone.
   `withUnsafeMutableBufferPointer`. The span is 15–40 % slower because it keeps its bounds
   checks in release builds. A class's array also can't be borrowed as a span across a method
   (the compiler refuses: "lifetime-dependent variable escapes its scope"), so each kernel would
-  need restructuring as well. The kernels keep their unsafe buffers. It is worth repeating the
-  timing on Apple silicon before ruling spans out there too.
+  need restructuring as well. The kernels keep their unsafe buffers. Repeated on the Studio,
+  spans are about 55 % slower on Apple silicon (see "Studio build" below).
 - **Tests:** on Linux the full BlastModel suite passes, 1,116 tests in 227 suites (`swift test --filter BlastModelTests`, 39 minutes), with no warnings from the changed files. The suite pins the protection search's and the fireball's outputs, so they are unchanged. The Mac still needs `make build-strict`.
 
 ## Making the most of Swift 6.4 (the rest of the plan)
