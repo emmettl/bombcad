@@ -82,18 +82,39 @@ merges, and it should merge only **after 0.10.0 is cut**, because its release-no
   checks. The scratch packages in `Scripts/prepare-qr-coupled-capture.py` and
   `Scripts/check-grouped-gas-reference.py` declare macOS 15, which is harmless, so I left them.
 
-## Making the most of Swift 6.4 (a plan, not done)
+## Swift 6.4 put to use: branch `cloud/swift-6-4` (on top of `cloud/macos-27`)
+
+These changes are in BlastModel only, so Linux builds and tests them. EnvelopeSDOF,
+EnvelopeDamage and the other files that open branches change were left alone.
+
+- **Locks.** Four commits, one per file. `Flag` (ThermalVisibility) becomes an `Atomic<Bool>`.
+  The protection search's `ChanceCache`, the protection `Evaluator`'s raster and feature caches,
+  and `FireballShape`'s shared sampling now sit behind `Mutex`es. All four drop
+  `@unchecked Sendable`, so the compiler now checks them, and `Evaluator`'s other stored
+  properties turned out to be `Sendable` already. Each lock is held over the same work as before.
+  The other `NSLock`s in BlastModel are in files other branches are changing (EnvelopeSDOF,
+  FacadeGlassProbability, the live surrogate), or guard raw pointers that a lock can't make
+  checkable (`QuarryPoseCache`), or are throwaway locks inside a study. Those are left for later.
+- **Span: measured, and not adopted for hot loops.** A 400 × 400 stencil loop like the solver
+  kernels (`/mnt/project-files/macos-27/span-vs-pointers.swift`, `swiftc -O`, x86-64 Linux) gave
+  bit-identical results, but took 0.217–0.239 s with `MutableSpan` against 0.155–0.196 s with
+  `withUnsafeMutableBufferPointer`. The span is 15–40 % slower because it keeps its bounds
+  checks in release builds. A class's array also can't be borrowed as a span across a method
+  (the compiler refuses: "lifetime-dependent variable escapes its scope"), so each kernel would
+  need restructuring as well. The kernels keep their unsafe buffers. It is worth repeating the
+  timing on Apple silicon before ruling spans out there too.
+- **Tests:** on Linux the full BlastModel suite passes, 1,116 tests in 227 suites (`swift test --filter BlastModelTests`, 39 minutes), with no warnings from the changed files. The suite pins the protection search's and the fireball's outputs, so they are unchanged. The Mac still needs `make build-strict`.
+
+## Making the most of Swift 6.4 (the rest of the plan)
 
 BombCAD already builds in Swift 6 language mode with strict concurrency. Its 482 test files all
 use Swift Testing, with none on XCTest. Since everything now runs on macOS 27, the newer standard
 library types can be used without availability checks. In order of value:
 
-1. **`Span` and `MutableSpan` in place of `withUnsafe(Mutable)BufferPointer`.** There are 202 uses
-   across 53 files, 38 of them in BlastModel. Bounds checks are kept, with no copying. Swift 6.4's
-   iteration over noncopyable types lets `for` loops walk a `Span` directly. Start with BlastModel,
-   where Linux can test it, and compare digests: the arithmetic must not change.
+1. **`Span` and `MutableSpan`** in place of the 202 `withUnsafe(Mutable)BufferPointer` uses
+   (53 files). Measured above: slower in hot loops. Use spans only in new code that is not hot.
 2. **`Mutex` (Synchronization) in place of `NSLock` plus `@unchecked Sendable`.** There are 40
-   `NSLock`s in 34 files and 62 `@unchecked Sendable`s. A `Mutex` lets the compiler check what
+   `NSLock`s in 34 files and 62 `@unchecked Sendable`s; four are done on `cloud/swift-6-4`. A `Mutex` lets the compiler check what
    each lock guards, and many of the `@unchecked` markings can go.
 3. **`InlineArray`** for small fixed-size arrays on hot paths, which then need no heap
    allocation. I haven't surveyed where these are; a profile on the Studio should pick them.
