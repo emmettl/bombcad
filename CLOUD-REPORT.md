@@ -49,7 +49,24 @@ cells. The converged comparison is in [below](#convergence).
 
 ## Convergence
 
-(To follow: 2, 1 and 0.5 m uniform cells on a 150 m box.)
+0.5 m cells over the whole 300 m box would be 345 million cells, past the Studio's memory, so the
+three charges were run again on 2, 1 and 0.5 m uniform cells on a box of radius 150 m (86 million
+cells at 0.5 m, about 4 minutes each). The strips are those within 150 m, so the numbers differ
+from the 300 m table above. Halving the cells raises the runs' peaks by 3–21% from 2 to 1 m and
+by 1–8% from 1 to 0.5 m, so 0.5 m is within a few per cent of converged.
+
+The surrogate's peak over the 0.5 m run's:
+
+| Charge | Square, carried on (2 m) | Square, capped | Street, carried on (2 m) | Street, capped |
+|---|---|---|---|---|
+| 50 kg | 0.62 | 1.05 | 0.83 | 1.41 |
+| 500 kg | 0.83 | 1.04 | 0.92 | 1.14 |
+| 5 t (control) | 0.98 | 0.98 | 0.87 | 0.87 |
+
+The cap is right on the square and 14–41% high on the street; the term carried on is 17–38% low
+on the square and 8–17% low on the street. Neither fits both scenes. Holding the term halfway (the
+geometric mean of the two factors) gives 0.81, 0.93, 1.08 and 1.03. Limitations: two scenes, the
+near 150 m only, one charge position, and peaks only (the impulse moves 0.93–1.04).
 
 ## Test results
 
