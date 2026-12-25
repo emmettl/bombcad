@@ -1,0 +1,3 @@
+kind: limitation
+
+**The quick estimate now says when a charge's cells lie outside those its load terms were fitted over.** The façade load surrogate's terms depend on the cells over the cube root of the charge's mass, and have been fitted over 0.018–0.15 m/kg^(1/3). Beyond that range, as for the explorer's 50 and 500 kg charges on its 2 m cells and 50 kg to 5 t on Beirut's 6 m, the loads are extrapolated: an open face facing the charge then takes as little as 0.17–0.42 of Kingery–Bulmash's reflected peak. The status line and the headless quick estimate now count those components. Nothing in the estimate changes; whether to hold the term at its range is still open ([docs/surrogate-first-look.md](../../surrogate-first-look.md#limitations)).
