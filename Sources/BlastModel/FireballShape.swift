@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import simd
 
 /// How the thermal radiation sees the fireball.
@@ -67,15 +68,21 @@ public struct FireballShape: Sendable, Equatable {
         var near: [Bool]
     }
 
-    private final class Derived: @unchecked Sendable {
-        let lock = NSLock()
-        var sampling: Sampling?
+    /// The sampling, worked out once on first use and shared by the shape's copies.
+    private final class Derived: Sendable {
+        let sampling = Mutex<Sampling?>(nil)
     }
 
     var sampling: Sampling {
-        derived.lock.lock()
-        defer { derived.lock.unlock() }
-        if let sampling = derived.sampling { return sampling }
+        derived.sampling.withLock { known in
+            if let known { return known }
+            let made = makeSampling()
+            known = made
+            return made
+        }
+    }
+
+    private func makeSampling() -> Sampling {
         let n = SIMD3<Int>(truncatingIfNeeded: counts)
         var near = [Bool](repeating: false, count: fills.count)
         for k in 0..<n.z {
@@ -91,10 +98,8 @@ public struct FireballShape: Sendable, Equatable {
                 }
             }
         }
-        let sampling = Sampling(
+        return Sampling(
             tiles: Self.tiles(blockSize: blockSize, first: first, counts: n, fills: fills), near: near)
-        derived.sampling = sampling
-        return sampling
     }
 
     /// How many tiles the blocks are sampled in.
