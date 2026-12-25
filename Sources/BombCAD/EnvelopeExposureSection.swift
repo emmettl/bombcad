@@ -98,7 +98,6 @@ struct EnvelopeExposureSection: View {
 /// macOS 27).
 struct EnvelopeResultsDocument: Transferable, Sendable {
     var data: Data
-    init(data: Data) { self.data = data }
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .json) { $0.data }
     }

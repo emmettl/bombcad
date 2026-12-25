@@ -939,10 +939,6 @@ private struct BoxRow: View {
 struct ResultsDocument: Transferable, Sendable {
     var text: String
 
-    init(text: String) {
-        self.text = text
-    }
-
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .commaSeparatedText) { Data($0.text.utf8) }
     }
@@ -951,10 +947,6 @@ struct ResultsDocument: Transferable, Sendable {
 /// A layout saved as JSON, through `fileExporter(isPresented:item:…)`.
 struct ScenarioDocument: Transferable, Sendable {
     var scenario: Scenario
-
-    init(scenario: Scenario) {
-        self.scenario = scenario
-    }
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .json) { try encode($0.scenario) }
