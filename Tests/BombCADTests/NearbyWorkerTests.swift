@@ -152,7 +152,7 @@ struct NearbyPairingTests {
     }
 }
 
-@MainActor @Suite("Workers on Macs nearby", .serialized, .hangLimit)
+@MainActor @Suite("Workers on Macs nearby", .serialized, .longHangLimit)
 struct NearbyWorkerTests {
     private func document() -> ProjectDocument {
         var scene = Scenario(

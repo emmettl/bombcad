@@ -5,7 +5,7 @@ import Testing
 
 @testable import BombCAD
 
-@MainActor @Suite("Fragments drawn over a run in the app", .serialized, .hangLimit)
+@MainActor @Suite("Fragments drawn over a run in the app", .serialized, .longHangLimit)
 struct FragmentOverlayTests {
     private func spec() -> FragmentSpec {
         var spec = FragmentSpec()

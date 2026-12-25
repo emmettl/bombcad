@@ -361,7 +361,7 @@ private func droppingWorker() -> SweepWorkerClient {
     ) { try? toWorker.fileHandleForWriting.close() }
 }
 
-@MainActor @Suite("Sweeps shared with workers", .serialized, .hangLimit)
+@MainActor @Suite("Sweeps shared with workers", .serialized, .longHangLimit)
 struct SweepWorkerTests {
     private func document() -> ProjectDocument {
         var scene = Scenario(

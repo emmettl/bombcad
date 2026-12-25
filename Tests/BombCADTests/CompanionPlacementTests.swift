@@ -5,7 +5,7 @@ import Testing
 
 @testable import BombCAD
 
-@MainActor @Suite("The app's companions placed on different Macs", .serialized, .hangLimit)
+@MainActor @Suite("The app's companions placed on different Macs", .serialized, .longHangLimit)
 struct CompanionPlacementTests {
     private func document() -> ProjectDocument {
         var scene = Scenario(
@@ -77,7 +77,7 @@ struct CompanionPlacementTests {
     }
 }
 
-@MainActor @Suite("The app's companions placed automatically, by cost", .serialized, .hangLimit)
+@MainActor @Suite("The app's companions placed automatically, by cost", .serialized, .longHangLimit)
 struct AutomaticCompanionPlacementTests {
     private func model(store: ConsumerCostStore) -> SimulationModel {
         var scene = Scenario(

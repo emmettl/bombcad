@@ -6,7 +6,7 @@ import Testing
 
 @testable import BombCAD
 
-@MainActor @Suite("Thermal radiation reckoned over a run in the app", .serialized, .hangLimit)
+@MainActor @Suite("Thermal radiation reckoned over a run in the app", .serialized, .longHangLimit)
 struct ThermalOverlayTests {
     /// Low enough that the charge's gas, spread over the coarse grid's half-metre cells, is
     /// luminous through the run.

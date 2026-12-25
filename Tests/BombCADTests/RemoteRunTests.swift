@@ -9,7 +9,7 @@ import Testing
 /// The blast run on a Mac nearby and watched in the app (emmettl/bombcad-work#73), through a
 /// sharing Mac in this process found at its port (Bonjour's answers never come to a test process),
 /// with no deadlines anywhere: a step that never comes is the suite's hang limit's to catch.
-@MainActor @Suite("Runs on a Mac nearby, watched here", .serialized, .hangLimit)
+@MainActor @Suite("Runs on a Mac nearby, watched here", .serialized, .longHangLimit)
 struct RemoteRunTests {
     /// A small charge in a 4 m box with a gauge: a run of a few frames.
     private func document() -> ProjectDocument {

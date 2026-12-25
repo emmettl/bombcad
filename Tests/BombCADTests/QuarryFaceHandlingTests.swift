@@ -13,7 +13,7 @@ import simd
 /// the 3-D view, an opened terrain's area chosen, the open project's terrain offered, and a clip
 /// recorded. Offscreen: the window is never shown. Illustrative scene.
 @MainActor
-@Suite("Quarry face handling", .serialized, .hangLimit)
+@Suite("Quarry face handling", .serialized, .longHangLimit)
 struct QuarryFaceHandlingTests {
     /// The window's view, laid out offscreen, and its 3-D view.
     static func host(_ model: QuarryFaceModel) throws -> (
@@ -120,7 +120,7 @@ struct QuarryFaceHandlingTests {
     }
 
     /// Waits for the model's event to be playable, however long that takes (the suite's
-    /// `hangLimit` is the only bound; a 240 s deadline of its own until 13 November 2026).
+    /// `longHangLimit` is the only bound; a 240 s deadline of its own until 13 November 2026).
     static func waitForEvent(_ model: QuarryFaceModel) async throws {
         while model.session?.canPlay != true || model.preparing != nil {
             try await Task.sleep(for: .milliseconds(20))

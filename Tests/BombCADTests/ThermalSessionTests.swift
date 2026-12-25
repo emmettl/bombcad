@@ -6,7 +6,7 @@ import simd
 
 @testable import BombCAD
 
-@MainActor @Suite("Thermal radiation reckoned apart from the run", .serialized, .hangLimit)
+@MainActor @Suite("Thermal radiation reckoned apart from the run", .serialized, .longHangLimit)
 struct ThermalSessionTests {
     private var scene: FragmentScene {
         var scenario = Scenario(

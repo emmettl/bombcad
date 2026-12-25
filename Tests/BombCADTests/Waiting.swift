@@ -13,4 +13,11 @@ import Testing
 /// no test may be given a shorter one (Scripts/check-test-deadlines.py).
 extension Trait where Self == TimeLimitTrait {
     static var hangLimit: Self { .timeLimit(.minutes(10)) }
+
+    /// Thirty minutes, for the suites whose tests wait behind the others in a full `make check`.
+    /// Their tests take seconds to a few minutes alone, but in the five full runs of 25 Dec 2026, at
+    /// load averages of 25 to 130, each had a test taking 450 to 615 s, and those over ten minutes
+    /// stopped `make release` for 0.10.0. Why they wait so long behind other suites is still to be
+    /// found; until then a run must take three times as long before it is called a hang.
+    static var longHangLimit: Self { .timeLimit(.minutes(30)) }
 }

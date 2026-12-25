@@ -96,7 +96,7 @@ func flakyWorker(dropAfter limit: Int = .max) -> SweepWorkerClient {
     ) { try? toWorker.fileHandleForWriting.close() }
 }
 
-@MainActor @Suite("Models fed by the blast, here or on workers", .serialized, .hangLimit)
+@MainActor @Suite("Models fed by the blast, here or on workers", .serialized, .longHangLimit)
 struct FrameConsumerTests {
     @Test("Each kind gives the same result here, all on one worker, or spread over two")
     func placement() async throws {

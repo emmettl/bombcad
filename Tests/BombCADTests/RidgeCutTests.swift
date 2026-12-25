@@ -14,9 +14,9 @@ import simd
 /// view, and a project's terrain cut across its ridge. Offscreen: the window is never shown.
 /// Illustrative scene.
 @MainActor
-@Suite("Ridge cut scene", .serialized, .hangLimit)
+@Suite("Ridge cut scene", .serialized, .longHangLimit)
 struct RidgeCutSceneTests {
-    /// Waits until `done`, however long that takes (the suite's `hangLimit` is the only bound; a
+    /// Waits until `done`, however long that takes (the suite's `longHangLimit` is the only bound; a
     /// 240 s deadline of its own until 13 November 2026, as `QuarryFaceHandlingTests` had).
     static func waitUntil(_ model: QuarryFaceModel, _ done: () -> Bool) async throws {
         while !done() {

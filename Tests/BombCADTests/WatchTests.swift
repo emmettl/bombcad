@@ -86,7 +86,7 @@ struct WatchFrameTests {
     }
 }
 
-@MainActor @Suite("Watched runs on a worker", .serialized, .hangLimit)
+@MainActor @Suite("Watched runs on a worker", .serialized, .longHangLimit)
 struct WatchTests {
     private func document() -> ProjectDocument {
         var scene = Scenario(

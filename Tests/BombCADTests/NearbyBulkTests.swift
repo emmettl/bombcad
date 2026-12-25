@@ -10,7 +10,7 @@ import Testing
 /// (emmettl/bombcad-work#29): the records, the listener, and sessions that use the socket or fall
 /// back to the connection. Sharing Macs are in this process, found at their ports, never by
 /// Bonjour; nothing waits on a clock.
-@Suite("Nearby sessions' sealed sockets", .serialized, .hangLimit)
+@Suite("Nearby sessions' sealed sockets", .serialized, .longHangLimit)
 struct NearbyBulkTests {
     private let keys = NearbyBulk.keys(
         pairingKey: Data(repeating: 3, count: 32), client: UUID(), server: UUID(),
