@@ -237,9 +237,9 @@ struct ProjectViewSettings: Codable, Equatable, Sendable {
     }
 }
 
-struct ProjectDocument: FileDocument, Equatable, Sendable {
-    static let readableContentTypes: [UTType] = [.bombCADProject]
-    static let writableContentTypes: [UTType] = [.bombCADProject]
+/// A project's contents: what `ProjectFile` reads from and writes to the package, and what a window's
+/// editor works on.
+struct ProjectDocument: Equatable, Sendable {
 
     var scenario: Scenario
     var savedRuns: [SavedSimulationRun] = []
@@ -309,10 +309,6 @@ struct ProjectDocument: FileDocument, Equatable, Sendable {
         archive = model.projectArchive
         documentID = model.projectDocumentID
         runFolders = model.runFolders
-    }
-
-    init(configuration: ReadConfiguration) throws {
-        try self.init(fileWrapper: configuration.file)
     }
 
     init(fileWrapper: FileWrapper) throws {
@@ -517,15 +513,13 @@ struct ProjectDocument: FileDocument, Equatable, Sendable {
         return try ProjectArchive(manifest: manifest, files: files)
     }
 
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        try packageWrapper(existing: configuration.existingFile)
-    }
-
     /// The package: the archive, and beside it `runs/` with the timeline of each run still kept,
     /// from `runFolders` where staged, else as `existing` has it, so that unchanged frames and
-    /// checkpoints are carried over rather than read and written again.
+    /// checkpoints are carried over rather than read and written again. The archive's own files
+    /// that are byte for byte as `existing` has them are carried over too (`PackageCarryOver`).
     func packageWrapper(existing: FileWrapper?) throws -> FileWrapper {
         let wrapper = try makeArchive().fileWrapper()
+        if let existing { Self.carryOver(into: wrapper, from: existing) }
         let kept = Set(savedRuns.map { $0.id.uuidString.lowercased() })
         var runs: [String: FileWrapper] = [:]
         for (name, child) in existing?.fileWrappers?[RunTimelineManifest.folder]?.fileWrappers ?? [:]
@@ -543,6 +537,29 @@ struct ProjectDocument: FileDocument, Equatable, Sendable {
             wrapper.addFileWrapper(folder)
         }
         return wrapper
+    }
+
+    /// Puts in place of each file of `wrapper` the same file of `previous` (the package as last read
+    /// or written) where its bytes are the same, so that the save need not write it again; folders
+    /// are followed, and `runs/` is left to `packageWrapper(existing:)`. A carried-over file is the
+    /// one already on disk, never one assumed to match it.
+    static func carryOver(into wrapper: FileWrapper, from previous: FileWrapper, depth: Int = 0) {
+        guard depth <= 8, let children = wrapper.fileWrappers, let old = previous.fileWrappers else { return }
+        for (name, child) in children {
+            guard depth > 0 || name != RunTimelineManifest.folder, let before = old[name] else { continue }
+            if child.isDirectory, before.isDirectory {
+                carryOver(into: child, from: before, depth: depth + 1)
+            } else if child.isRegularFile, before.isRegularFile, let data = child.regularFileContents {
+                let size = (before.fileAttributes[FileAttributeKey.size.rawValue] as? NSNumber)?.intValue
+                guard
+                    PackageCarryOver.isUnchanged(
+                        data, previousSize: size, previous: { before.regularFileContents })
+                else { continue }
+                wrapper.removeFileWrapper(child)
+                if before.preferredFilename != name { before.preferredFilename = name }
+                wrapper.addFileWrapper(before)
+            }
+        }
     }
 
     static func validate(_ scenario: Scenario) throws {

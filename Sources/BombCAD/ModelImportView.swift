@@ -331,8 +331,8 @@ struct ModelImportView: View {
                 study.cancel()
             }
             .fileExporter(
-                isPresented: $exporting, document: ImportReportDocument(text: report),
-                contentType: .plainText,
+                isPresented: $exporting, item: ImportReportDocument(text: report),
+                contentTypes: [.plainText],
                 defaultFilename: "\(filename)-import.txt"
             ) { result in
                 if case .failure(let error) = result { self.error = error.localizedDescription }

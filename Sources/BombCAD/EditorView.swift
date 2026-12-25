@@ -934,47 +934,30 @@ private struct BoxRow: View {
     }
 }
 
-/// A run's histories saved as comma-separated values.
-struct ResultsDocument: FileDocument {
-    static let readableContentTypes = [UTType.commaSeparatedText]
-
+/// A run's histories saved as comma-separated values, through `fileExporter(isPresented:item:…)`
+/// (FileDocument is deprecated from macOS 27).
+struct ResultsDocument: Transferable, Sendable {
     var text: String
 
     init(text: String) {
         self.text = text
     }
 
-    init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        text = String(decoding: data, as: UTF8.self)
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: Data(text.utf8))
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .commaSeparatedText) { Data($0.text.utf8) }
     }
 }
 
-/// A layout saved as JSON.
-struct ScenarioDocument: FileDocument {
-    static let readableContentTypes = [UTType.json]
-
+/// A layout saved as JSON, through `fileExporter(isPresented:item:…)`.
+struct ScenarioDocument: Transferable, Sendable {
     var scenario: Scenario
 
     init(scenario: Scenario) {
         self.scenario = scenario
     }
 
-    init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        scenario = try JSONDecoder().decode(Scenario.self, from: data)
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: try Self.encode(scenario))
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .json) { try encode($0.scenario) }
     }
 
     static func encode(_ scenario: Scenario) throws -> Data {

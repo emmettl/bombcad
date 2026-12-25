@@ -74,7 +74,7 @@ struct EnvelopeExposureSection: View {
             .monospacedDigit()
             .fileExporter(
                 isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } }),
-                document: export, contentType: .json, defaultFilename: "BombCAD building surfaces"
+                item: export, contentTypes: [.json], defaultFilename: "BombCAD building surfaces"
             ) { result in
                 if case .failure(let error) = result { exportError = error.localizedDescription }
             }
@@ -94,17 +94,12 @@ struct EnvelopeExposureSection: View {
     }
 }
 
-struct EnvelopeResultsDocument: FileDocument {
-    static let readableContentTypes: [UTType] = [.json]
+/// JSON results saved through `fileExporter(isPresented:item:…)` (FileDocument is deprecated from
+/// macOS 27).
+struct EnvelopeResultsDocument: Transferable, Sendable {
     var data: Data
     init(data: Data) { self.data = data }
-    init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        self.data = data
-    }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .json) { $0.data }
     }
 }

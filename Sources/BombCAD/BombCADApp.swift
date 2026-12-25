@@ -72,8 +72,10 @@ enum BombCADMain {
         @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
         var body: some Scene {
-            DocumentGroup(newDocument: ProjectDocument.newProject()) { file in
-                ProjectEditor(document: file.$document, fileURL: file.fileURL)
+            DocumentGroup(allowCreating: true) { file in
+                ProjectWindow(file: file)
+            } makeDocument: { configuration, _ in
+                ProjectFile(configuration: configuration)
             }
             .defaultSize(width: 1440, height: 920)
             .commands {

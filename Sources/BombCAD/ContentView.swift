@@ -246,8 +246,8 @@
             }
             .onDisappear { importLoader.cancel() }
             .fileExporter(
-                isPresented: $isExportingJSON, document: ScenarioDocument(scenario: model.settings.scenario),
-                contentType: .json, defaultFilename: model.settings.scenario.name
+                isPresented: $isExportingJSON, item: ScenarioDocument(scenario: model.settings.scenario),
+                contentTypes: [.json], defaultFilename: model.settings.scenario.name
             ) { result in
                 if case .failure(let error) = result {
                     fileError = "Could not export the layout: \(error.localizedDescription)"

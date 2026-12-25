@@ -386,7 +386,7 @@ struct EnvelopeDamageSection: View {
             .monospacedDigit()
             .fileExporter(
                 isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } }),
-                document: export, contentType: .json, defaultFilename: "BombCAD envelope damage"
+                item: export, contentTypes: [.json], defaultFilename: "BombCAD envelope damage"
             ) { result in
                 if case .failure(let error) = result { exportError = error.localizedDescription }
             }

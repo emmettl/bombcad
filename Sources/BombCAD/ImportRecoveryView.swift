@@ -97,8 +97,8 @@
                     if case .success(let url) = result { retry(url) }
                 }
                 .fileExporter(
-                    isPresented: $exporting, document: ImportReportDocument(text: report),
-                    contentType: .plainText,
+                    isPresented: $exporting, item: ImportReportDocument(text: report),
+                    contentTypes: [.plainText],
                     defaultFilename: "\(filename)-repair.txt"
                 ) { result in
                     if case .failure(let error) = result { exportError = error.localizedDescription }
