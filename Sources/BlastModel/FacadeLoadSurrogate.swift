@@ -996,18 +996,24 @@ public enum FacadeLoadSurrogate {
         /// It lies outside the scaled distances the terms were fitted over
         /// (`Coefficients.scaledRange`), where they are held at the range's end: extrapolated.
         public var outsideFit = false
+        /// Its charge's cells over W^(1/3) lie outside those the terms were fitted over
+        /// (`fittedCellRange`): the cell term, log(cellSize / W^(1/3)), is carried past them, not
+        /// held, so its load is extrapolated in the cells. Marked only; nothing is changed.
+        public var outsideCells = false
         /// The share of its peak it reaches at once (`Coefficients.GlassFront`), for the glass
         /// chances' panes; 0, the triangle rising from nothing, unless they are given a front.
         public var frontShare = 0.0
 
         public init(
-            peakPa: Double, impulsePaS: Double, riseShare: Double, arrivalS: Double, outsideFit: Bool = false
+            peakPa: Double, impulsePaS: Double, riseShare: Double, arrivalS: Double, outsideFit: Bool = false,
+            outsideCells: Bool = false
         ) {
             self.peakPa = peakPa
             self.impulsePaS = impulsePaS
             self.riseShare = riseShare
             self.arrivalS = arrivalS
             self.outsideFit = outsideFit
+            self.outsideCells = outsideCells
         }
     }
 
@@ -1090,8 +1096,19 @@ public enum FacadeLoadSurrogate {
         return Prediction(
             peakPa: peak * exp(p) * f.learnedPeakFactor, impulsePaS: impulse * exp(i),
             riseShare: min(max(r, 0), 0.9),
-            arrivalS: arrival, outsideFit: !covered.contains(scaled))
+            arrivalS: arrival, outsideFit: !covered.contains(scaled),
+            outsideCells: !fittedCellRange.contains(cellSize / root))
     }
+
+    /// The cells over W^(1/3), m/kg^(1/3), the terms have been fitted over, all fits taken together:
+    /// the made-up districts at 20–500 t on 4 m cells (0.15 to 0.05) and, in the refit of 23 October
+    /// 2026, on air refined to 2 m (0.074 to 0.025), with five of Beirut's near boxes on 2 m air at
+    /// 150–1,300 t (0.038 to 0.018; docs/surrogate-first-look.md, "How it was fitted" and "The refit
+    /// on post-fix and 2 m runs"). Outside it the cell term is carried on, not held as the distance
+    /// terms are (`Prediction.outsideCells`): the explorer's small charges lie there (50 kg on 2 m
+    /// cells is 0.54, on Beirut's 6 m 1.6). The widest reading, so that only loads no fit has
+    /// covered are marked.
+    public static let fittedCellRange: ClosedRange<Double> = 0.018...0.15
 
     /// The steps a pulse's peak and impulse are rounded to, as a share of each: far finer than
     /// the fit's scatter, and coarse enough that a district's components share their pulses (and
@@ -1192,6 +1209,9 @@ public enum FacadeLoadSurrogate {
 
         /// The components outside the distances the terms were fitted over, their loads extrapolated.
         public var outsideFit: Int { predictions.filter(\.outsideFit).count }
+        /// The components whose charge's cells lie outside those the terms were fitted over
+        /// (`fittedCellRange`), their loads extrapolated in the cells.
+        public var outsideCells: Int { predictions.filter(\.outsideCells).count }
     }
 
     public static func estimate(

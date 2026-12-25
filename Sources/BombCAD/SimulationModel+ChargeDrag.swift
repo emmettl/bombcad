@@ -391,6 +391,12 @@ extension SimulationModel {
                         " %d of %d components lie nearer or further than the distances it was fitted over: their loads are extrapolated.",
                     look.estimate.outsideFit, look.estimate.loads.count)
             }
+            if look.estimate.outsideCells > 0 {
+                envelopeDamageStatus += String(
+                    format:
+                        " %d of %d components are judged on cells finer or coarser, for this charge, than those it was fitted over: their loads are extrapolated.",
+                    look.estimate.outsideCells, look.estimate.loads.count)
+            }
             // The close calls refined for this scene, back in place over it.
             mergeRefinedCloseCalls()
         }

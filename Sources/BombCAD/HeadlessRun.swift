@@ -1302,6 +1302,11 @@ enum HeadlessRun {
                 "  \(estimate.outsideFit) components lie outside the distances it was fitted over: their loads are extrapolated."
             )
         }
+        if estimate.outsideCells > 0 {
+            lines.append(
+                "  \(estimate.outsideCells) components are judged on cells finer or coarser, for this charge, than those it was fitted over: their loads are extrapolated."
+            )
+        }
         lines += buildings.map { building in
             let name = scenario.object(id: building.id)?.name ?? "Building"
             return "  \(name): " + EnvelopeDamageSection.summary(building)

@@ -2197,8 +2197,13 @@ not kept:
 - **Fitted to two made-up districts and Beirut's near boxes, on air refined to 2 m.** Its loads
   are a 2 m run's close in and a 4 m run's beyond about Z 10, where the refinement stops; 1 m
   cells read the peaks 5–10% higher still. Other cells are reached only through the cell term,
-  fitted over 0.05–0.15 of W^(1/3); other building types (thin walls, panes) are given the façade
-  strips' terms, roofs their own (`Coefficients.roofs`, still the 4 m fit).
+  log(cell / W^(1/3)). Taking every fit together it has seen 0.018–0.15 m/kg^(1/3): 0.05–0.15 on
+  the first fit's 4 m runs, 0.025–0.074 on their 2 m rerun and 0.018–0.038 on Beirut's near boxes.
+  Beyond that range the term is carried on, not held. Since 25 December 2026 those loads are marked
+  (`Prediction.outsideCells`) and counted in the app's status, with nothing changed. The explorer's
+  smaller charges lie there: 50 and 500 kg on its 2 m cells, and 50 kg to 5 t on Beirut's 6 m.
+  Other building types (thin walls, panes) are given the façade strips' terms, roofs their own
+  (`Coefficients.roofs`, still the 4 m fit).
 - **Only between Z = 1.5 and 38.7 m/kg^(1/3).** The fitted terms hold over 4.6–38.7, the
   distances they were fitted over (the fit's 2nd to 98th percentiles), and the close-in branch over
   1.5–4.6. Beyond those the terms are held at the range's end, so that the correction cannot fall
