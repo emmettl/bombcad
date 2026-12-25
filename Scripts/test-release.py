@@ -21,12 +21,12 @@ class ReleaseTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         self.info = {"CFBundleShortVersionString": "0.1.0", "CFBundleVersion": "1",
-                     "CFBundleIdentifier": "dev.bombcad.BombCAD", "LSMinimumSystemVersion": "15.0"}
+                     "CFBundleIdentifier": "dev.bombcad.BombCAD", "LSMinimumSystemVersion": "27.0"}
 
     def test_metadata_rejects_unsafe_names_and_wrong_baseline(self):
         self.assertEqual(release.metadata(self.info)["version"], "0.1.0")
         for key, value in [("CFBundleShortVersionString", "../0.1"), ("CFBundleVersion", "0"),
-                           ("LSMinimumSystemVersion", "26.0"), ("CFBundleIdentifier", "")]:
+                           ("LSMinimumSystemVersion", "15.0"), ("CFBundleIdentifier", "")]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 release.metadata({**self.info, key: value})
 

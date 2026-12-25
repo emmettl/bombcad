@@ -5,7 +5,7 @@ How to build BombCAD, drive the app, and run it from the command line. The
 
 ## Building
 
-To build from source: macOS 15 or later, Swift 6.4 and a Metal GPU.
+To build from source: macOS 27 or later, Swift 6.4 and a Metal GPU.
 
 ```bash
 swift run -c release BombCAD
