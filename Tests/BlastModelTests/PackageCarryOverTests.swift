@@ -16,7 +16,11 @@ struct PackageCarryOverTests {
     @Test func aDifferentSizeIsNeverReadBack() {
         var read = false
         let changed = PackageCarryOver.isUnchanged(
-            Data("{\"a\":10}".utf8), previousSize: 7, previous: { read = true; return nil })
+            Data("{\"a\":10}".utf8), previousSize: 7,
+            previous: {
+                read = true
+                return nil
+            })
         #expect(!changed)
         #expect(!read)
     }

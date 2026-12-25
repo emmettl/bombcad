@@ -7,61 +7,61 @@ import Metal
 import simd
 
 extension QuarryRenderer {
-    /// Copies the frame into a new pixel buffer for AVFoundation.
-    public func pixelBuffer(pool: CVPixelBufferPool) -> CVPixelBuffer? {
-        var out: CVPixelBuffer?
-        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &out) == kCVReturnSuccess, let pixel = out else {
-            return nil
-        }
+    /// Copies the frame into a pixel buffer for AVFoundation.
+    func copy(into pixel: CVPixelBuffer) {
         CVPixelBufferLockBaseAddress(pixel, [])
         defer { CVPixelBufferUnlockBaseAddress(pixel, []) }
         output.getBytes(
             CVPixelBufferGetBaseAddress(pixel)!, bytesPerRow: CVPixelBufferGetBytesPerRow(pixel),
             from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
-        return pixel
     }
 }
 
-/// Writes a renderer's frames to an H.264 movie, one call a frame, in order.
+/// Writes a renderer's frames to an H.264 movie, one call a frame, in order, through the writer's
+/// pixel-buffer receiver (macOS 27's input receivers in place of the adaptor).
 public final class QuarryClipWriter {
     let writer: AVAssetWriter
-    let input: AVAssetWriterInput
-    let adaptor: AVAssetWriterInputPixelBufferAdaptor
+    let receiver: AVAssetWriterInput.PixelBufferReceiver
     public private(set) var frame = 0
     let fps: Int32
 
     public init(url: URL, width: Int, height: Int, fps: Int32, bitrate: Int = 10_000_000) throws {
         try? FileManager.default.removeItem(at: url)
         writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
-        input = AVAssetWriterInput(
+        let input = AVAssetWriterInput(
             mediaType: .video,
             outputSettings: [
                 AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
                 AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: bitrate],
             ])
-        input.expectsMediaDataInRealTime = false
-        adaptor = AVAssetWriterInputPixelBufferAdaptor(
-            assetWriterInput: input,
-            sourcePixelBufferAttributes: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
-            ])
-        writer.add(input)
-        writer.startWriting()
+        // Making the receiver adds the input to the writer.
+        receiver = writer.inputPixelBufferReceiver(
+            for: input,
+            pixelBufferAttributes: CVPixelBufferCreationAttributes(
+                pixelFormatType: CVPixelFormatType(rawValue: kCVPixelFormatType_32BGRA),
+                size: CVImageSize(width: width, height: height)))
+        try writer.start()
         writer.startSession(atSourceTime: .zero)
         self.fps = fps
     }
 
     public func append(_ renderer: QuarryRenderer) {
-        guard let pool = adaptor.pixelBufferPool, let pixel = renderer.pixelBuffer(pool: pool) else { return }
-        while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.001) }
-        adaptor.append(pixel, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: fps))
+        guard let pool = receiver.pixelBufferPool, let pixel = try? pool.makeMutablePixelBuffer() else {
+            return
+        }
+        pixel.withUnsafeBuffer { renderer.copy(into: $0) }
+        let frozen = CVReadOnlyPixelBuffer(pixel)
+        let time = CMTime(value: CMTimeValue(frame), timescale: fps)
+        // Not ready yet is false; the writer having failed throws, and the frame is dropped.
+        while (try? receiver.appendImmediately(frozen, with: time)) == false, writer.status == .writing {
+            Thread.sleep(forTimeInterval: 0.001)
+        }
         frame += 1
     }
 
     /// Ends the movie; returns once it is written.
     public func finish() {
-        input.markAsFinished()
+        receiver.finish()
         let done = DispatchSemaphore(value: 0)
         writer.finishWriting { done.signal() }
         done.wait()

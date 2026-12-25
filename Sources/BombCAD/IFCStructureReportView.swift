@@ -63,7 +63,7 @@ struct IFCStructureReportView: View {
                         ) { text }
                         .checkboxToggleStyle()
                     } else {
-                        Text("• ") + text
+                        Text("• \(text)")
                     }
                 }
                 if untied != nil {

@@ -82,9 +82,10 @@ struct ProjectSaveCarryOverTests {
 
         let next = try document.packageWrapper(existing: previous)
         #expect(next.fileWrappers?["settings.json"] !== previous.fileWrappers?["settings.json"])
+        let fresh = try document.packageWrapper(existing: nil)
         #expect(
             next.fileWrappers?["settings.json"]?.regularFileContents
-                == document.packageWrapper(existing: nil).fileWrappers?["settings.json"]?.regularFileContents)
+                == fresh.fileWrappers?["settings.json"]?.regularFileContents)
     }
 
     /// A save that fails does so before anything is written: the package on disk is untouched.

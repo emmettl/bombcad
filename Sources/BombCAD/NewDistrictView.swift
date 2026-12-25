@@ -574,7 +574,8 @@ extension SimulationModel {
                         .disabled(model.layout == nil || model.isWorking)
                     Button("Create Project") {
                         guard let preview = model.preview else { return }
-                        newDocument(preview.document)
+                        let project = preview.document
+                        newDocument(ProjectFile(project: project))
                         dismissWindow(id: "new-district")
                     }
                     .keyboardShortcut(.defaultAction)

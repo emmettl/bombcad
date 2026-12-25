@@ -175,7 +175,7 @@
                     let accessing = url.startAccessingSecurityScopedResource()
                     defer { if accessing { url.stopAccessingSecurityScopedResource() } }
                     let imported = try ProjectDocument.read(from: url)
-                    newDocument(imported)
+                    newDocument(ProjectFile(project: imported))
                 } catch {
                     fileError = "Could not import the layout: \(error.localizedDescription)"
                 }

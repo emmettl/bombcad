@@ -22,8 +22,11 @@ import UniformTypeIdentifiers
         /// The project as its window has it; set through `edit(_:)` so that the window knows it
         /// has changes to save.
         var project: ProjectDocument
-        /// Where the project lies on disk, among other things; its `fileURL` is nil until saved.
-        let configuration: URLDocumentConfiguration
+        /// Where the project lies on disk, among other things; its `fileURL` is nil until saved. Nil
+        /// for a project made in a window and handed to `newDocument` (New District, an imported
+        /// layout): SwiftUI's configuration cannot be made outside `DocumentGroup`, so such a window
+        /// reads where it was saved from its environment's `documentConfiguration`.
+        let configuration: URLDocumentConfiguration?
         /// The window's undo manager, where each edit is registered: SwiftUI saves a document of
         /// this kind, and asks before closing it, only for changes registered there.
         @ObservationIgnored weak var undoManager: UndoManager?
@@ -31,6 +34,12 @@ import UniformTypeIdentifiers
         @MainActor
         init(configuration: URLDocumentConfiguration, project: ProjectDocument = .newProject()) {
             self.configuration = configuration
+            self.project = project
+        }
+
+        /// A project made in a window, for `newDocument`: not yet anywhere on disk.
+        nonisolated init(project: ProjectDocument) {
+            self.configuration = nil
             self.project = project
         }
 
@@ -77,11 +86,12 @@ import UniformTypeIdentifiers
     struct ProjectWindow: View {
         let file: ProjectFile
         @Environment(\.undoManager) private var undoManager
+        @Environment(\.documentConfiguration) private var documentConfiguration
 
         var body: some View {
             ProjectEditor(
                 document: Binding(get: { file.project }, set: { file.edit($0) }),
-                fileURL: file.configuration.fileURL
+                fileURL: file.configuration?.fileURL ?? documentConfiguration?.fileURL
             )
             .onAppear { file.undoManager = undoManager }
             .onChange(of: undoManager) { _, manager in file.undoManager = manager }
