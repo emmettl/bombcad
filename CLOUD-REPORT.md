@@ -95,8 +95,8 @@ library types can be used without availability checks. In order of value:
 2. **`Mutex` (Synchronization) in place of `NSLock` plus `@unchecked Sendable`.** There are 40
    `NSLock`s in 34 files and 62 `@unchecked Sendable`s. A `Mutex` lets the compiler check what
    each lock guards, and many of the `@unchecked` markings can go.
-3. **`InlineArray`** for small fixed arrays on hot paths: the 3 × 3 and 6-element buffers in the
-   element and SDOF code, with no heap allocation.
+3. **`InlineArray`** for small fixed-size arrays on hot paths, which then need no heap
+   allocation. I haven't surveyed where these are; a profile on the Studio should pick them.
 4. **`@diagnose`** to silence one known warning at its site, rather than restructuring code, where
    `make build-strict` would otherwise fail.
 5. **Async `defer`** for cleanup that has to await, such as stopping a sweep or closing a remote
