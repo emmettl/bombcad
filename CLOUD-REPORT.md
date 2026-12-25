@@ -75,3 +75,13 @@ Two commits.
 - **Recommendation:** if adopted, 0.06. A change of default would move the chances' digits, so it
   lands with the full check; the live response needs no retraining. The default is Louis's call.
 - Touched suites re-run with it off: 49 tests in 7 suites pass (glass, walls, explorer, protections, prepared district, spread, shared error).
+
+## Round 3 (25 December 2026): the shared load error on by default at 0.06
+
+- Louis chose 0.06 as the default on 25 December 2026. `Uncertainty.sharedLoadDefault = 0.06`;
+  `BOMBCAD_SHARED_LOAD_SD=0` turns it off. Own commit on top; release-note fragment
+  `shared-load-error.md`; the outcome-spread fragment's figures updated.
+- **The whole BlastModel suite passes with it on: 1,120 tests in 228 suites** (debug build on
+  Linux, 29 minutes). No test pinned the old chances' digits.
+- For the Studio: the chances' digits change, so this lands with `make ship ARGS=--full`, not the
+  bit-identical digests. The app was not built here.

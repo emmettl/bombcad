@@ -140,20 +140,25 @@ extension FacadeLoadSurrogate {
 
         /// The standard deviation of the logarithm of the peak's error that every building side in the
         /// district shares in a draw (emmettl/bombcad-work#120; docs/outcome-spread.md, "A shared load
-        /// error"), an option: 0, the default, draws each side's error on its own, as always. Above 0,
+        /// error"): 0.06 by default since the user's decision of 25 December 2026 (`sharedLoadDefault`);
+        /// 0 draws each side's error on its own, as before. Above 0,
         /// that share of each side's load scatter is drawn once a draw for the whole district (the
         /// glass's and the walls' alike) and the rest for the side, so that each side's own error is
         /// spread as before, and its chances with it, but the district's totals move together. Its
         /// share of the variance is (this / the band's peak scatter)², at most all of it; the impulse
         /// takes the same share. `BOMBCAD_SHARED_LOAD_SD` sets it where an uncertainty is made with
-        /// the default.
+        /// the default (0 turns it off).
         public var sharedLoadLogSD = Uncertainty.sharedLoadOption
 
-        /// `BOMBCAD_SHARED_LOAD_SD`, or 0.
+        /// The shared part adopted on 25 December 2026: the root mean square of the held-out runs'
+        /// median log peak error, 0.048–0.070 (docs/outcome-spread.md).
+        public static let sharedLoadDefault = 0.06
+
+        /// `BOMBCAD_SHARED_LOAD_SD` (0 or more), or `sharedLoadDefault`.
         public static let sharedLoadOption: Double = {
             guard let text = ProcessInfo.processInfo.environment["BOMBCAD_SHARED_LOAD_SD"],
-                let value = Double(text), value.isFinite, value > 0
-            else { return 0 }
+                let value = Double(text), value.isFinite, value >= 0
+            else { return sharedLoadDefault }
             return value
         }()
 
