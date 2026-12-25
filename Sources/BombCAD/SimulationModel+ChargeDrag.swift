@@ -12,7 +12,7 @@ extension SimulationModel {
     /// roofs': fewer than a full estimate's 100, so a frame stays near a second on a large district.
     static let previewDraws = (glass: 10, structure: 20)
     /// The outcomes a full look keeps of its draws (`OutcomeSpread`): five of 100, the 10th to the 90th.
-    static let spreadOutcomes = 5
+    nonisolated static let spreadOutcomes = 5
 
     #if os(macOS)
         /// With Place Charge on, a press on the ground takes the drag: the charge follows the pointer
