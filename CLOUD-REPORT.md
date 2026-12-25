@@ -70,7 +70,11 @@ near 150 m only, one charge position, and peaks only (the impulse moves 0.93–1
 
 ## Test results
 
-(To follow: `make ship ARGS=--full`.)
+`make ship ARGS=--full` (format, lint, build-strict with no warnings, the full check). The first
+full check passed BlastCore (683 tests) and BlastModel (1,137) and failed 4 of 508 app tests, all
+in `AccessibilityLabelTests`: it listed `Sources/BombCAD` by `URL.path()`, which percent-encodes,
+so the folder was not found in a checkout whose path has a space. Fixed to the plain path; the
+suite passes (11 tests), and the full check was run again before the merge.
 
 ## Not done
 
