@@ -1,56 +1,75 @@
-# Cloud report: a spread of outcomes (emmettl/bombcad-work#120, stage 1)
+# Cloud report: the December improvements combined, for after 0.10.0
 
-Branch `cloud/outcome-spread-120`, from main at 540ce86b, 24 December 2026. Written on the Linux
-cloud box: BlastModel and its tests were built and run here with Swift 6.4; the app (BombCAD target)
-was **not** built, as it needs AppKit, SwiftUI and Metal. Its edited files pass `swiftc -parse` and
-`swift format lint --strict` only.
+Branch `cloud/integration-after-0.10.0`, from main at 540ce86b, 25 December 2026. Written on the
+Linux cloud box: BlastModel and its tests were built and run here with Swift 6.4; BlastCore,
+BlastRender, Metal and the app were **not** built or run. Nothing was merged to main, and the source
+branches were left as they were. This branch is meant to land after 0.10.0 ships.
 
-## What's done
+## What is merged
 
-Two commits.
+| Branch | Commit merged | What it brings |
+|---|---|---|
+| `cloud/studio-check` | 1b09fbd | all of `cloud/graphics-review` (ad8a023, its ancestor) and the two Studio fixes: lint, and the wave march's jitter from an integer hash |
+| `cloud/quarry-defects-153` | 92bd9da | crags without plates or straight courses, crowned crag tops, scree in shade, more cobbles (emmettl/bombcad-work#153) |
+| `cloud/blast-engine-review` | 37ad473 | sheet pull-off from the permanent set as the default; fixed supports that yield and edge fixity as options, off |
+| `cloud/outcome-spread-120` | 1e890e7 | a spread of outcomes (emmettl/bombcad-work#120): the model, and the explorer's "Show other ways it could go" (unbuilt) |
 
-1. **The model (BlastModel, built and tested).** The full quick estimate's 100 draws of each glazed
-   side's glass and each building's walls are now kept on request (`Prepared.look(spread:)`,
-   `glassProbabilities(keepDraws:)`, a new `structureProbabilities(keepDraws:)` overload beside the
-   unchanged one). `OutcomeSpread` ranks the draws by the glass, the walls or the glass thrown in,
-   and picks five at the 10th to 90th, each with its draw's per-side glass, per-building walls,
-   reach and yield, the explorer's colour codes, and plain words. A preview keeps none. The
-   chances are unchanged with or without the draws (tested). Design note
-   [docs/outcome-spread.md](docs/outcome-spread.md); a section in docs/explorer.md; a release-note
-   fragment `docs/release-notes/next/outcome-spread.md`.
-2. **The explorer (app, unbuilt).** On the Glass and Walls layers, "Show other ways it could go"
-   colours the buildings by one picked draw, with a Mildest … Worst picker, "Show them in turn"
-   (once a second, hidden under Reduce Motion) and the words. `SimulationModel.outcomeSpread` is
-   filled by a full look and cleared with the chances; `ExplorerColouring.outcome` draws it. This
-   commit can be dropped on its own if the Mac build or a look on screen finds it wanting.
+`cloud/graphics-review` was not merged separately because `cloud/studio-check` already contains it.
+`cloud/outcome-spread-120` was taken as it stood at 1e890e7; a further off-by-default commit was
+expected on it and is **not** included. Merge it on top when it lands.
 
-## Test results
+All five branches start from main at 540ce86b and touch different files, apart from the root
+`CLOUD-REPORT.md`, which each wrote. That was the only conflict. This file replaces those reports;
+each branch keeps its own, and they remain the record of what each found:
+`git show origin/cloud/<branch>:CLOUD-REPORT.md`.
 
-- New `OutcomeSpreadTests`: 5 tests pass.
-- Touched suites re-run with the final code: OutcomeSpreadTests, FacadeGlassProbabilityTests,
-  StructureChanceTests, ExplorerTests, ProtectionLiveTests and PreparedDistrictTests, 46 tests in 6
-  suites, all pass (debug build, 55 s). The whole BlastModel suite was not re-run.
-- `python3 Scripts/check-doc-links.py`: passes. `python3 Scripts/release-notes.py check`: passes.
-- No Swift or Metal was built for the app. Frame cost and the cost of keeping the draws are to be
-  timed on the Studio.
+## Review where the branches meet
 
-## Findings
+- **Sheet roof default and the outcome spread.** The roof fix changes `SDOFResponse` (a new
+  optional `lowestAfterPeak`) and `EnvelopePanel.sheetPullOff`. The spread keeps each draw's worst
+  roof level through `structureProbabilities(keepDraws:)`, which calls the same damage code, so its
+  draws follow the new default with no change needed. `OutcomeSpread` ranks by glass, walls and the
+  glass thrown, not by roof, so its picks are not reordered by the roof fix. `SDOFResponseMemo` is
+  in memory only and keyed on the system and load, so no stale response without `lowestAfterPeak`
+  can be read back.
+- **Graphics and the quarry scenes.** The graphics work is in `Render.metal` and
+  `SceneRenderer.swift`; the quarry work is in `QuarryRender.metal`, which `SceneRenderer` does not
+  use. No shared struct changed (`Scripts/check-shader-mirrors.py`: 53 pairs and 6 copies, 0
+  findings). The shadow map, edge smoothing and other main-view changes therefore do not reach the
+  quarry renderer, and the quarry changes do not reach the main view.
+- **App code.** Only `cloud/outcome-spread-120` touches the BombCAD target; nothing else on this
+  branch changes the APIs it calls (`glassProbabilities(keepDraws:)`, `GlassDraw`,
+  `structureProbabilities`).
+- **Makefile.** `cloud/blast-engine-review` adds `test-fixed-supports-yield.py` to `ci-test`; it
+  passes.
 
-- **The yield is nearly all of the spread.** On the made-up square (500 kg, 100 draws, the yield
-  known to within ×1.5), windows break out to about 200 m in the mildest picked draw and 240 m in
-  the worst, with walls damaged at 70 to 114 buildings; the picked draws' charges run from 0.66 to
-  1.4 times the size given. With the yield known exactly the reach stays at about 220 m and walls
-  are damaged at 86 to 97 buildings. The street behaves the same way (170–220 m, 305–448 buildings).
-- **Discrepancy worth a decision:** the strengths and the surrogate's load scatter are drawn
-  independently for each building and side, so across a district they cancel. A real estimate's
-  error is largely shared at a given distance, so the chances' spread of district totals is likely
-  too narrow when the yield is known. A shared load-error draw would fix that but changes the
-  chances, so it is the user's call and is not done here.
-- Within one draw, a side's glass and its walls take separate load-error draws (pre-existing), so
-  they agree only through the yield and strengths. Left as it is; noted in the doc.
+No bug was found at the seams, so this branch has no fixes of its own beyond the merges and this
+report.
 
-## Not done
+## Test results (Linux)
 
-- A generative model of whole outcomes (the issue's other reading) waits on the learned field
-  (emmettl/bombcad-work#33).
-- The close calls' refined buildings are not reflected in the outcomes.
+- **BlastModel on Linux** (`swift build --build-tests`, then `swift test`): built with no errors;
+  1,127 tests in 229 suites passed, none failed, in 30 minutes. That is every suite of the four
+  branches together, including `OutcomeSpreadTests` with the sheet roof default on.
+
+- `python3 Scripts/check-doc-links.py`: passes.
+- `python3 Scripts/release-notes.py check`: 33 fragments well formed.
+- `python3 Scripts/check-shader-mirrors.py`: 0 findings, 1 allowed.
+- `python3 Scripts/reference/test-fixed-supports-yield.py`: OK.
+- **Metal syntax check** (clang parsing the shaders as C++ for OpenCL with a shim header; see the
+  graphics report): `Render.metal` and `QuarryRender.metal` give the same 14 and 66 shim-only
+  errors as main's files, and no new ones. This catches typos and type errors, not Metal-only rules.
+
+## What still needs the Mac
+
+- `make ship`'s steps: `make lint`, `make build-strict`, and `make check-affected` with Metal and the
+  app. The Studio check built and tested the graphics, quarry and blast engine branches separately
+  (blast engine at 9887f3e, before the roof default in 37ad473), not this combination and not
+  `cloud/outcome-spread-120`.
+- The explorer's "Show other ways it could go" has never been compiled.
+- The roof default moves results, so it needs `make ship ARGS=--full` with the reason given, the
+  live response retrained for sheeted constructions, and `blastbench adblast --envelope` rerun.
+- A look on a real screen at the quarry scenes and the main view, and frame timings in a quiet
+  window (the Studio check saw structure frames 3 to 4 ms slower on a heavily loaded machine).
+- Release-note fragments from all four branches are in `docs/release-notes/next/`; if 0.10.0's
+  assembly clears that folder first, these stay as new files for the next release.
