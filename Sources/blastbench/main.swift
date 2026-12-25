@@ -124,6 +124,8 @@ import Metal
 //                     [--gravity] [--case open]
 //                     [--gravity]   (hashes of short runs, to compare builds)
 
+// `BOMBCAD_SDOF_GPU=1`: damage judgements' SDOF responses in batches on the GPU (opt-in).
+SDOFBatchGPU.installIfRequested()
 let arguments = Array(CommandLine.arguments.dropFirst())
 let command = arguments.first.flatMap { $0.hasPrefix("--") ? nil : $0 } ?? "throughput"
 
