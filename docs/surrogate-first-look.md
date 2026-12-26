@@ -2166,14 +2166,15 @@ surrogate's peak on 2 m cells over the 0.5 m run's, all façade strips within 15
 | Charge | Square, carried on | Square, held | Square, halfway | Street, carried on | Street, held | Street, halfway |
 |---|---|---|---|---|---|---|
 | 50 kg | 0.62 | 1.05 | 0.81 | 0.83 | 1.41 | 1.08 |
-| 500 kg | 0.83 | 1.04 | 0.93 | 0.92 | 1.14 | 1.03 |
+| 500 kg | 0.83 | 1.04 | 0.93 | 0.92 | 1.14 | 1.02 |
 | 5 t (inside the range) | 0.98 | 0.98 | 0.98 | 0.87 | 0.87 | 0.87 |
 
 Neither end fits both scenes, so from 26 December 2026 the term is taken halfway, in proportion:
 at the geometric mean of the run's scaled cells and 0.15 (`FacadeLoadSurrogate.termCellScaled`).
-It reads 19% low to 8% high on these runs. Components there are still marked as judged outside
+It reads 19% low to 8% high on these runs; the halfway column is the runs judged again with it
+(`scenebench surrogate-judge --surrogate-dx 2`), the medians over all strips. Components there are still marked as judged outside
 the fitted cells. Limitations: two scenes, the near 150 m only, one charge position, and peaks
-only; the impulse moved 0.93–1.04 between the three ways.
+only; the impulse medians moved by 0.01–0.02 with it.
 
 ## Using it
 
