@@ -997,8 +997,9 @@ public enum FacadeLoadSurrogate {
         /// (`Coefficients.scaledRange`), where they are held at the range's end: extrapolated.
         public var outsideFit = false
         /// Its charge's cells over W^(1/3) lie outside those the terms were fitted over
-        /// (`fittedCellRange`): the cell term, log(cellSize / W^(1/3)), is carried past them, not
-        /// held, so its load is extrapolated in the cells. Marked only; nothing is changed.
+        /// (`fittedCellRange`), so its load is extrapolated in the cells: past the coarse end, the
+        /// cell term is taken halfway between carried on and held (`termCellScaled`); past the fine
+        /// end, carried on.
         public var outsideCells = false
         /// The share of its peak it reaches at once (`Coefficients.GlassFront`), for the glass
         /// chances' panes; 0, the triangle rising from nothing, unless they are given a front.
@@ -1051,6 +1052,9 @@ public enum FacadeLoadSurrogate {
             return Prediction(peakPa: 0, impulsePaS: 0, riseShare: 0, arrivalS: 0)
         }
         let (peak, impulse, arrival) = base(f, mass: mass)
+        // The cell term's cells: past the fitted range's coarse end, halfway (`termCellScaled`).
+        let runCell = cellSize
+        let cellSize = cbrt(mass) * termCellScaled(cellSize / cbrt(mass))
         let x = terms(f, mass: mass, cellSize: cellSize, scaledRange: coefficients.scaledRange)
         var p = zip(coefficients.peak, x).reduce(0) { $0 + $1.0 * $1.1 }
         // Far terms, where the set has them (emmettl/bombcad-work#104); none, nothing changes.
@@ -1097,7 +1101,7 @@ public enum FacadeLoadSurrogate {
             peakPa: peak * exp(p) * f.learnedPeakFactor, impulsePaS: impulse * exp(i),
             riseShare: min(max(r, 0), 0.9),
             arrivalS: arrival, outsideFit: !covered.contains(scaled),
-            outsideCells: !fittedCellRange.contains(cellSize / root))
+            outsideCells: !fittedCellRange.contains(runCell / root))
     }
 
     /// The cells over W^(1/3), m/kg^(1/3), the terms have been fitted over, all fits taken together:
@@ -1109,6 +1113,19 @@ public enum FacadeLoadSurrogate {
     /// cells is 0.54, on Beirut's 6 m 1.6). The widest reading, so that only loads no fit has
     /// covered are marked.
     public static let fittedCellRange: ClosedRange<Double> = 0.018...0.15
+
+    /// The cells over W^(1/3), m/kg^(1/3), at which the cell term is taken for a run on `scaled`:
+    /// within `fittedCellRange` or past its fine end, `scaled` itself (carried on); past its coarse
+    /// end, the geometric mean of `scaled` and that end, so that the term's factor on the loads is
+    /// halfway, in proportion, between carrying it on and holding it there. Against the explorer's
+    /// square and street on 0.5 m cells, 150 m out, the surrogate on 2 m cells reads 0.81–1.08 of
+    /// the runs' peaks at 50 and 500 kg this way, against 0.62–0.92 carried on and 1.04–1.41 held
+    /// (the user's choice of 26 December 2026; docs/surrogate-first-look.md, "Small charges on
+    /// coarse cells"). The live drag's shader does the same (`LiveDrag.metal`, `predictLoad`).
+    public static func termCellScaled(_ scaled: Double) -> Double {
+        let top = fittedCellRange.upperBound
+        return scaled > top ? (scaled * top).squareRoot() : scaled
+    }
 
     /// The steps a pulse's peak and impulse are rounded to, as a share of each: far finer than
     /// the fit's scatter, and coarse enough that a district's components share their pulses (and

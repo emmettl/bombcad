@@ -165,6 +165,10 @@ enum LiveFeature {
 static void predictLoad(thread const float *f, float open, float mass, float cellSize, float learnedFactor,
                         bool edgeIsBarrier, constant LiveCoefficients &c, thread float *out) {
     float root = powr(mass, 1.0f / 3.0f);
+    // The cell term's cells (`FacadeLoadSurrogate.termCellScaled`): past the fitted range's coarse
+    // end, 0.15 m/kg^(1/3) (`fittedCellRange`), the geometric mean of the run's and that end.
+    float runCellScaled = cellSize / root;
+    cellSize = root * (runCellScaled > 0.15f ? sqrt(runCellScaled * 0.15f) : runCellScaled);
     float scaled0 = max(f[fDistance] / root, 0.2f);
     float scaledTerms = clamp(scaled0, c.scaledLow, c.scaledHigh);
     float z = log(scaledTerms);

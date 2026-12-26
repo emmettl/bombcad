@@ -141,27 +141,36 @@ struct SurrogateGapTests {
         }
     }
 
-    /// The cell term is carried past the cells over W^(1/3) it was fitted over, not held as the
-    /// distance terms are; those loads are marked (`Prediction.outsideCells`) and counted, and nothing
-    /// else changes: the explorer's 50 kg on 2 m cells and its 5 t on Beirut's 6 m are outside, the
-    /// fit's own 20 t on 4 m and Beirut's 0.5 kt on 4 m inside.
+    /// Loads on cells outside those the cell term was fitted over (cells over W^(1/3)) are marked
+    /// (`Prediction.outsideCells`): the explorer's 50 and 500 kg on 2 m cells and its 5 t on
+    /// Beirut's 6 m past the coarse end, 0.5 kt on 1 m past the fine end; the fit's own 20 t on 4 m
+    /// and Beirut's 0.5 kt on 4 m inside. Within the range and past the fine end the term is carried
+    /// on: the open face's peak at Z 10 is the share of Kingery–Bulmash's reflected peak measured on
+    /// 25 December 2026. Past the coarse end it is taken halfway (`termCellScaled`): the geometric
+    /// mean of that share carried on (as measured then) and the share with the cells held at the
+    /// range's end.
     @Test(
-        "Loads for cells outside those fitted are marked, their values unchanged",
+        "Loads for cells outside those fitted are marked; past the coarse end, halfway",
         arguments: [
             (50.0, 2.0, true, 0.266), (500, 2, true, 0.365), (5_000, 2, false, 0.501),
             (5_000, 6, true, 0.319),
             (500_000, 6, false, 0.600), (20_000, 4, false, 0.456), (500_000, 4, false, 0.709),
             (500_000, 1, true, 1.256),
         ])
-    func cellsOutsideFit(mass: Double, cell: Double, outside: Bool, share: Double) throws {
+    func cellsOutsideFit(mass: Double, cell: Double, outside: Bool, carried: Double) throws {
         let root = cbrt(mass)
         let kb = try #require(KingeryBulmash.point(at: 10))
         let p = FacadeLoadSurrogate.predict(Self.open(10 * root), mass: mass, cellSize: cell)
         #expect(p.outsideCells == outside, "cells over W^(1/3) \(cell / root)")
         #expect(p.outsideFit == false)
-        // Marking moves nothing: the open face's peak at Z 10 is the share of Kingery–Bulmash's
-        // reflected peak measured before the mark was added (25 December 2026), to the rounding.
-        #expect(abs(p.peakPa / kb.reflectedPressure - share) < 6e-4, "\(p.peakPa / kb.reflectedPressure)")
+        let top = FacadeLoadSurrogate.fittedCellRange.upperBound
+        var share = carried
+        if cell / root > top {
+            let held = FacadeLoadSurrogate.predict(Self.open(10 * root), mass: mass, cellSize: top * root)
+            #expect(held.outsideCells == false)
+            share = (carried * held.peakPa / kb.reflectedPressure).squareRoot()
+        }
+        #expect(abs(p.peakPa / kb.reflectedPressure - share) < 1e-3, "\(p.peakPa / kb.reflectedPressure)")
     }
 
     // MARK: Each feature alone

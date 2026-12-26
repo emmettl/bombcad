@@ -2149,6 +2149,32 @@ not kept:
 
 `scenebench drag-time --agreement --trace-sides sides.tsv` judges it again.
 
+## Small charges on coarse cells
+
+The surrogate predicts a run's loads on the run's cells, and its cell term, log(cell / W^(1/3)),
+was fitted over 0.018–0.15 m/kg^(1/3). The explorer's small charges lie past the coarse end: 50 kg
+on 2 m cells is 0.54, and 500 kg is 0.25. Carrying the term on reads too low, and holding it at
+0.15 (the run's cells at W^(1/3) × 0.15: 0.55 m at 50 kg, 1.19 m at 500 kg) too high in a
+street.
+
+The explorer's square and street (OpenStreetMap, © OpenStreetMap contributors, ODbL) were run with
+50 kg, 500 kg and 5 t at the middle on rigid ground, on 2, 1 and 0.5 m uniform cells over a box of
+radius 150 m, on the Studio on 25 December 2026. Halving the cells raised the runs' peaks by 3–21%
+from 2 to 1 m and by 1–8% from 1 to 0.5 m, so 0.5 m is within a few per cent of converged. The
+surrogate's peak on 2 m cells over the 0.5 m run's, all façade strips within 150 m:
+
+| Charge | Square, carried on | Square, held | Square, halfway | Street, carried on | Street, held | Street, halfway |
+|---|---|---|---|---|---|---|
+| 50 kg | 0.62 | 1.05 | 0.81 | 0.83 | 1.41 | 1.08 |
+| 500 kg | 0.83 | 1.04 | 0.93 | 0.92 | 1.14 | 1.03 |
+| 5 t (inside the range) | 0.98 | 0.98 | 0.98 | 0.87 | 0.87 | 0.87 |
+
+Neither end fits both scenes, so from 26 December 2026 the term is taken halfway, in proportion:
+at the geometric mean of the run's scaled cells and 0.15 (`FacadeLoadSurrogate.termCellScaled`).
+It reads 19% low to 8% high on these runs. Components there are still marked as judged outside
+the fitted cells. Limitations: two scenes, the near 150 m only, one charge position, and peaks
+only; the impulse moved 0.93–1.04 between the three ways.
+
 ## Using it
 
 - **In the app**: Simulation ▸ Quick Estimate of Envelope Damage colours the envelope buildings
