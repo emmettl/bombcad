@@ -11,9 +11,9 @@ import UniformTypeIdentifiers
     /// A save takes a snapshot of `project` on the main actor and hands it to the writer, which
     /// builds the whole new package in memory, carrying over unchanged files from `previous`, before
     /// it returns: whatever it throws, it throws before anything is written. It never changes
-    /// `previous` in place. Writing the package to disk is SwiftUI's coordinated save; that a save
-    /// failing there (a full disk, say) leaves the old package whole is to be checked on a Mac
-    /// (CLOUD-REPORT.md lists how).
+    /// `previous` in place. Writing the package to disk is SwiftUI's coordinated save. An atomic write
+    /// of the package onto a full disk fails and leaves the old package whole (checked on the Studio,
+    /// 25 December 2026); SwiftUI's own save path was not exercised.
     @Observable
     final class ProjectFile: Document {
         static let readableContentTypes: [UTType] = [.bombCADProject]
