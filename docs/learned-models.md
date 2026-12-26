@@ -4113,7 +4113,7 @@ seed 3 on 99.77% (98.42%). Against the CPU's rules, the network lower than the C
 | Wall, masonry | 1,200 | 1 | 2 | 2 | 1 |
 | Wall, timber (CLT) | 1,200 | 1 | 1 | 0 | 0 |
 
-Seed 3 is built in: it passes on every group, with the level exact on 99.3–99.8% and within one
+Seed 3 is built in, picked from the three by this check alone: it passes on every group, with the level exact on 99.3–99.8% and within one
 on 99.7–100%. Between seeds, a group's count moves by up to three rows, so the differences of one
 or two rows from the previous weights are within the training's own spread, not a sign of a
 construction read worse. Limitations as above: one small scene, levels only.
