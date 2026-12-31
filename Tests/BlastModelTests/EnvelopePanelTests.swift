@@ -14,6 +14,22 @@ struct EnvelopePanelTests {
         #expect(abs(strip / 8 - 1) < 1e-5)
     }
 
+    @Test("The plastic load–mass factor is the yield-line mechanism's, as UFC 3-340-02 Figure 3-44 charts it")
+    func mechanismLoadMass() {
+        // A square panel's mechanism is a pyramid: K_L 1/3, K_M 1/6.
+        #expect(abs(EnvelopePanel.mechanismLoadMass(a: 3, b: 3) - 0.5) < 1e-12)
+        // Figure 3-44 (digitised in Fixtures/UFC-3-340-02/two-way-plastic-load-mass.json) at the
+        // yield lines' meeting points of b/a 1.2, 1.5 and 2: 0.522, 0.547, 0.574.
+        for (aspect, chart) in [(1.2, 0.522), (1.5, 0.547), (2.0, 0.574)] {
+            #expect(abs(EnvelopePanel.mechanismLoadMass(a: 2, b: 2 * aspect) - chart) < 0.002)
+        }
+        // Either order of sides; and a long panel tends to the one-way strip's 2/3.
+        #expect(EnvelopePanel.mechanismLoadMass(a: 4, b: 2) == EnvelopePanel.mechanismLoadMass(a: 2, b: 4))
+        #expect(abs(EnvelopePanel.mechanismLoadMass(a: 1, b: 1e6) - 2.0 / 3.0) < 1e-5)
+        let factors = EnvelopePanel.loadMassFactors(.fixed, a: 3, b: 6)
+        #expect(factors.elastic == 0.64 && abs(factors.plastic - 0.574) < 0.001)
+    }
+
     @Test("Plate coefficients: a clamped square deflects 0.00126 q a⁴ / D, a simply supported one 0.00406")
     func plates() {
         #expect(abs(EnvelopePanel.stiffness(rigidity: 1, a: 1, b: 1, edges: .fixed) - 1 / 0.00126) < 1e-6)

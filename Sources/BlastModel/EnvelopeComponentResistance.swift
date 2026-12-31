@@ -130,10 +130,26 @@ public enum EnvelopePanel {
             stiffness: clamped, supportYield: supportYield, softened: simple, ultimate: ultimate)
     }
 
-    /// Biggs (1964) Table 5.5's load–mass factors for two-way panels under a uniform load,
-    /// rounded over aspect ratios 1 to 2: (elastic, plastic).
-    public static func loadMassFactors(_ edges: Edges) -> (elastic: Double, plastic: Double) {
-        edges == .fixed ? (0.64, 0.67) : (0.68, 0.66)
+    /// The load–mass factors of a two-way panel `a` by `b` under a uniform load: (elastic,
+    /// plastic). Elastic, Biggs's (1964, Table 5.5) rounded over aspect ratios 1 to 2, inside UFC
+    /// 3-340-02 Table 3-13's range for four supported edges. Plastic, the yield-line mechanism's
+    /// (`mechanismLoadMass`), as UFC 3-340-02 Figure 3-44 charts it: 0.50 for a square panel, 0.57
+    /// at b/a 2, the one-way strip's 2/3 only as the panel grows long without bound.
+    public static func loadMassFactors(_ edges: Edges, a: Double, b: Double) -> (elastic: Double, plastic: Double) {
+        (edges == .fixed ? 0.64 : 0.68, mechanismLoadMass(a: a, b: b))
+    }
+
+    /// K_LM of the hip-roof yield-line mechanism of an isotropic rectangular panel, uniform mass
+    /// and load (UFC 3-340-02 §3-17.3 and Figure 3-44; Biggs 1964, §5.6). With a the shorter
+    /// side and the ridge's ends c = (a/2)(√(3 + (a/b)²) − a/b) from the short edges (Johansen's
+    /// least resistance, as `yieldLineResistance`), each sector rotating rigidly about its
+    /// edge, K_L = ∫φ / A = 1/2 − c/(3b) and K_M = ∫φ² / A = (b − c)/(3b), so
+    /// K_LM = 2 (b − c) / (3b − 2c). The same with fixed or simply supported edges.
+    public static func mechanismLoadMass(a: Double, b: Double) -> Double {
+        let short = min(a, b), long = max(a, b)
+        let r = short / long
+        let c = short / 2 * ((3 + r * r).squareRoot() - r)
+        return 2 * (long - c) / (3 * long - 2 * c)
     }
 
     /// A reinforced concrete panel `thickness` thick with `steelArea` m² of bars per metre each
@@ -169,7 +185,7 @@ public enum EnvelopePanel {
         let gross = pow(thickness, 3) / 12
         let poisson = Double(material.poissonRatio)
         let rigidity = concrete * (gross + cracked) / 2 / (1 - poisson * poisson)
-        let factors = loadMassFactors(edges)
+        let factors = loadMassFactors(edges, a: a, b: b)
         let clamped = stiffness(rigidity: rigidity, a: a, b: b, edges: edges)
         if edges == .fixed,
             let backbone = fixedBackbone(
@@ -206,7 +222,7 @@ public enum EnvelopePanel {
         let cracking = Double(material.tensileStrength) * thickness * thickness / 6
         let rocking = height > 0 ? 8 * axialLoad * thickness / (height * height) : 0
         let resistance = max(pressureAtMoment(cracking, a: a, b: b, edges: edges), rocking)
-        let factors = loadMassFactors(edges)
+        let factors = loadMassFactors(edges, a: a, b: b)
         return SDOFSystem(
             massPerArea: Double(material.density) * thickness, loadMassElastic: factors.elastic,
             loadMassPlastic: factors.plastic,
@@ -265,6 +281,9 @@ public enum EnvelopePanel {
         points += (1..<falling).map { peakAt + (end - peakAt) * Double($0) / Double(falling) }
         var result = system
         result.backbone = [first] + points.map { SIMD2($0, max(own($0), arch($0))) } + [SIMD2(end, 0)]
+        // The arch's mechanism is one-way, two halves rotating about the abutments: the strip's
+        // plastic factor, not the two-way panel's.
+        result.loadMassPlastic = max(result.loadMassPlastic, oneWayLoadMass(.fixed).plastic)
         return result
     }
 
@@ -280,7 +299,7 @@ public enum EnvelopePanel {
         let k = stiffness(rigidity: rigidity, a: a, b: b, edges: edges)
         let breaking = Double(material.tensileStrength) * thickness * thickness / 6
         let resistance = pressureAtMoment(breaking, a: a, b: b, edges: edges)
-        let factors = loadMassFactors(edges)
+        let factors = loadMassFactors(edges, a: a, b: b)
         let breakAt = resistance / k
         return SDOFSystem(
             massPerArea: Double(material.density) * thickness, loadMassElastic: factors.elastic,
