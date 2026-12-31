@@ -4,7 +4,7 @@
 
 prints C_r = (peak reflected overpressure) / (peak incident overpressure) against the angle of
 incidence alpha (0 head-on, 90 grazing), the quantity UFC 3-340-02 (2008) charts in Figure 2-193
-for TNT.
+for TNT, which `figure_2_193` reads from the digitised figure.
 
 Below the angle at which regular reflection ceases (the detachment criterion) the coefficient is
 von Neumann's two-shock theory for an ideal gas, gamma = 1.4: in the frame of the point where the
@@ -162,8 +162,8 @@ def ufc_coefficient(pressure, alpha):
     """C_r as UFC 3-340-02 implies it, for an incident overpressure `pressure` (Pa) at angle of
     incidence alpha (radians, 0 to 80 degrees), read from its Figure 2-9 and Kingery–Bulmash
     (`_ufc_curves`), interpolated in alpha along each curve and in log pressure across them; NaN
-    outside the curves' pressures. This stands in for Figure 2-193, which the cloud session that
-    wrote it did not have."""
+    outside the curves' pressures. Written as a stand-in for Figure 2-193 before the figure was to
+    hand; `figure_2_193` reads the figure itself."""
     samples = []
     for rows in _ufc_curves():
         for (a0, p0_, c0), (a1, p1, c1) in zip(rows, rows[1:]):
@@ -176,6 +176,36 @@ def ufc_coefficient(pressure, alpha):
     for (x0, c0), (x1, c1) in zip(samples, samples[1:]):
         if x0 <= x <= x1:
             return c0 + (x - x0) / (x1 - x0) * (c1 - c0)
+    return float("nan")
+
+
+FIGURE_2_193 = os.path.join(os.path.dirname(FIGURE_2_9), "reflected-pressure-coefficient.json")
+_CHART = None
+
+
+def figure_2_193(pressure, alpha):
+    """C_r from UFC 3-340-02's Figure 2-193 itself (digitised from its drawing commands in the
+    fixture) for an incident overpressure `pressure` (Pa) at angle of incidence alpha (radians,
+    0 to 90 degrees): linear in angle along each curve, then linear in log pressure between the
+    curves. NaN outside the chart's 0.2 to 5,000 psi (1.4 kPa to 34.5 MPa)."""
+    global _CHART
+    if _CHART is None:
+        with open(FIGURE_2_193) as f:
+            curves = json.load(f)["curves"]
+        _CHART = sorted((math.log(float(label) * PSI), points) for label, points in curves.items())
+    deg = math.degrees(alpha)
+    if not 0.0 <= deg <= 90.0:
+        return float("nan")
+
+    def along(points):
+        i = min(int(deg), len(points) - 2)
+        (a0, c0), (a1, c1) = points[i], points[i + 1]
+        return c0 + (deg - a0) / (a1 - a0) * (c1 - c0)
+
+    x = math.log(pressure)
+    for (x0, p0_), (x1, p1) in zip(_CHART, _CHART[1:]):
+        if x0 <= x <= x1:
+            return along(p0_) + (x - x0) / (x1 - x0) * (along(p1) - along(p0_))
     return float("nan")
 
 
@@ -197,6 +227,11 @@ def main(argv):
     print("C_r as UFC 3-340-02 implies it (Figure 2-9 over Kingery-Bulmash), to 80 deg")
     for deg in range(0, 81, 5):
         row = [ufc_coefficient(p * 1e3, math.radians(deg)) for p in pressures]
+        print(f"{deg:>7} " + "".join("        - " if math.isnan(c) else f"{c:>8.3f}  " for c in row))
+    print()
+    print("C_r from UFC 3-340-02 Figure 2-193 itself")
+    for deg in range(0, 91, 5):
+        row = [figure_2_193(p * 1e3, math.radians(deg)) for p in pressures]
         print(f"{deg:>7} " + "".join("        - " if math.isnan(c) else f"{c:>8.3f}  " for c in row))
 
 

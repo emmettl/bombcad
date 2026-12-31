@@ -84,6 +84,41 @@ class Scaling(unittest.TestCase):
         self.assertTrue(math.isnan(kb.hemispherical(0.1)["positive_duration"]))
 
 
+class UFCFreeAir(unittest.TestCase):
+    """Kingery and Bulmash's free-air curves as UFC 3-340-02's Figure 2-7 draws them."""
+
+    def test_shock_speed_and_reflection_agree_with_the_pressure(self):
+        # Rankine-Hugoniot ties the chart's separately drawn curves together beyond about
+        # 1 m/kg^(1/3): U = a0 sqrt(1 + 6 p / 7 p0) within 1.5%, P_r / P_so the normal reflection
+        # within 2%.
+        for z in (1.2, 2.0, 4.0, 8.0, 20.0, 30.0):
+            r = kb.ufc_free_air(z)
+            ps = float(r["incident_pressure"])
+            u = 340.3 * math.sqrt(1 + 6 * ps / (7 * P0))
+            self.assertAlmostEqual(float(r["shock_velocity"]) / u, 1, delta=0.015, msg=z)
+            cr = 2 * (7 * P0 + 4 * ps) / (7 * P0 + ps)
+            self.assertAlmostEqual(float(r["reflected_pressure"]) / ps / cr, 1, delta=0.02, msg=z)
+
+    def test_impulse_and_duration_match_the_surface_burst_through_the_factor(self):
+        # W / 1.8 on the hemispherical fits gives the chart's impulses and duration within 2%.
+        for z in (0.3, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0):
+            chart, factor = kb.ufc_free_air(z), kb.free_air(z)
+            for name in ("incident_impulse", "reflected_impulse", "positive_duration"):
+                self.assertAlmostEqual(float(factor[name]) / float(chart[name]), 1, delta=0.03, msg=f"{name} {z}")
+
+    def test_factor_pressures_depart_from_the_chart(self):
+        # The finding recorded in docs/reference-calculations.md: the factor's incident pressure is
+        # 12% low at 0.3 m/kg^(1/3) and 7% high at 20.
+        ratio = lambda z: float(kb.free_air(z)["incident_pressure"] / kb.ufc_free_air(z)["incident_pressure"])
+        self.assertTrue(0.85 < ratio(0.3) < 0.9)
+        self.assertTrue(1.05 < ratio(20.0) < 1.09)
+
+    def test_nan_outside_the_chart(self):
+        self.assertTrue(math.isnan(float(kb.ufc_free_air(0.04)["incident_pressure"])))
+        self.assertTrue(math.isnan(float(kb.ufc_free_air(0.1)["positive_duration"])))
+        self.assertTrue(math.isnan(float(kb.ufc_free_air(40.0)["incident_pressure"])))
+
+
 class ObliqueReflection(unittest.TestCase):
     def test_head_on_is_rankine_hugoniot(self):
         for ratio in (0.01, 0.5, 5.0, 50.0):
@@ -117,6 +152,26 @@ class ObliqueReflection(unittest.TestCase):
         # Figure 2-9 over Kingery-Bulmash, head-on, at 30 kPa: about 2.2, the ideal gas 2.24.
         c = oblique.ufc_coefficient(30e3, 0.0)
         self.assertAlmostEqual(c / oblique.normal_coefficient(30e3 / P0), 1, delta=0.05)
+
+    def test_figure_2_193_head_on_and_regular_region_match_the_ideal_gas(self):
+        # The chart's own head-on values against Rankine-Hugoniot, 10 kPa to 1 MPa, within 3.5% (the
+        # chart runs 2.5–3% low at 20–35 kPa);
+        # and to 30 degrees, inside regular reflection, within 3% of two-shock theory.
+        for kpa in (10, 30, 100, 300, 1000):
+            ideal = oblique.normal_coefficient(kpa * 1e3 / P0)
+            self.assertAlmostEqual(oblique.figure_2_193(kpa * 1e3, 0.0) / ideal, 1, delta=0.035, msg=kpa)
+            for deg in (15, 30):
+                c = oblique.figure_2_193(kpa * 1e3, math.radians(deg))
+                self.assertAlmostEqual(c / oblique.coefficient(kpa * 1e3 / P0, math.radians(deg)), 1,
+                                       delta=0.03, msg=f"{kpa} kPa {deg} deg")
+
+    def test_figure_2_193_ends(self):
+        # The chart's ends: 12.2 head-on at 5,000 psi, 2.0 at 0.2 psi, and 1 at grazing.
+        self.assertAlmostEqual(oblique.figure_2_193(5000 * oblique.PSI, 0.0), 12.24, delta=0.02)
+        self.assertAlmostEqual(oblique.figure_2_193(0.2 * oblique.PSI, 0.0), 2.0, delta=0.01)
+        for kpa in (2, 50, 2000):
+            self.assertAlmostEqual(oblique.figure_2_193(kpa * 1e3, math.pi / 2), 1, delta=0.02)
+        self.assertTrue(math.isnan(oblique.figure_2_193(1e3, 0.0)))
 
 
 if __name__ == "__main__":

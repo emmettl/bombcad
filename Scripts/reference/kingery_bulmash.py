@@ -14,15 +14,21 @@ kg^(1/3)) as the United Nations SaferGuard Kingery–Bulmash calculator and IATG
 docs/reference-calculations.md for how they were checked). They hold from Z = 0.0674 to 40
 m/kg^(1/3), the positive duration from 0.178.
 
-A spherical free-air burst of W is taken as a hemispherical surface burst of W / 1.8, the
-reflection factor of UFC 3-340-02 (2008) §2-13.3 for a burst on the ground: Kingery and
-Bulmash's own free-air fits are not used, so the free-air values are as good as that factor.
+A spherical free-air burst of W is taken by `free_air` as a hemispherical surface burst of
+W / 1.8, the reflection factor of UFC 3-340-02 (2008) §2-13.3 for a burst on the ground.
+`ufc_free_air` instead reads Kingery and Bulmash's free-air curves as UFC 3-340-02's Figure 2-7
+draws them (digitised in Fixtures/UFC-3-340-02/free-air-burst.json). The two agree within about 1%
+in impulse and duration, but the factor's peak pressures are up to 16% lower than the chart's
+close in and 7% higher far out (docs/reference-calculations.md), so `ufc_free_air` is the better
+free-air reference for peaks; the report's own free-air fits are still not to hand.
 
 Units here are SI: pressures in Pa, scaled impulses in Pa s/kg^(1/3), scaled times in s/kg^(1/3),
 the shock front's speed in m/s. Outside the fits' range every value is NaN, never extrapolated.
 """
 
+import json
 import math
+import os
 import sys
 
 import numpy as np
@@ -117,12 +123,55 @@ def free_air(z):
     return {k: (v / f if k in SCALED else v) for k, v in surface.items()}
 
 
+FIGURE_2_7 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Fixtures",
+                          "UFC-3-340-02", "free-air-burst.json")
+_FT_LB = 0.3048 / 0.45359237 ** (1.0 / 3.0)  # 1 ft/lb^(1/3) in m/kg^(1/3)
+_LB3 = 0.45359237 ** (1.0 / 3.0)
+_PSI = 6894.757
+# The chart's curves, their parameter names here, and their units in SI (per kg^(1/3) of W).
+_CHART_UNITS = {
+    "P_so psi": ("incident_pressure", _PSI),
+    "P_r psi": ("reflected_pressure", _PSI),
+    "i_s/W^(1/3) psi-ms/lb^(1/3)": ("incident_impulse", _PSI * 1e-3 / _LB3),
+    "i_r/W^(1/3) psi-ms/lb^(1/3)": ("reflected_impulse", _PSI * 1e-3 / _LB3),
+    "t_a/W^(1/3) ms/lb^(1/3)": ("arrival_time", 1e-3 / _LB3),
+    "t_o/W^(1/3) ms/lb^(1/3)": ("positive_duration", 1e-3 / _LB3),
+    "U ft/ms": ("shock_velocity", 304.8),
+}
+_CHART = None
+
+
+def ufc_free_air(z):
+    """A spherical free-air burst as UFC 3-340-02's Figure 2-7 draws Kingery and Bulmash's
+    free-air curves (digitised from its drawing commands in the fixture), at Z in m/kg^(1/3):
+    the same parameters and units as `free_air`, interpolated linearly in log–log; NaN outside
+    each curve's drawn range (about 0.056 to 35 m/kg^(1/3), the positive duration from 0.16).
+    Unlike `free_air` it needs no reflection factor, but it is a chart read to about 0.1%, not
+    the report's fits."""
+    global _CHART
+    if _CHART is None:
+        with open(FIGURE_2_7) as f:
+            curves = json.load(f)["curves"]
+        _CHART = {}
+        for label, (name, unit) in _CHART_UNITS.items():
+            pts = np.array(curves[label], dtype=float)
+            _CHART[name] = (np.log10(pts[:, 0] * _FT_LB), np.log10(pts[:, 1] * unit))
+    lz = np.log10(np.asarray(z, dtype=float))
+    out = {}
+    for name, (x, y) in _CHART.items():
+        v = 10.0 ** np.interp(lz, x, y)
+        out[name] = np.where((lz >= x[0]) & (lz <= x[-1]), v, np.nan)
+    return out
+
+
 def parameters(z, burst="surface"):
     if burst == "surface":
         return hemispherical(z)
     if burst == "free":
         return free_air(z)
-    raise ValueError(f"burst must be 'surface' or 'free', not {burst!r}")
+    if burst == "ufc-free":
+        return ufc_free_air(z)
+    raise ValueError(f"burst must be 'surface', 'free' or 'ufc-free', not {burst!r}")
 
 
 def at(distance, mass, burst="surface"):

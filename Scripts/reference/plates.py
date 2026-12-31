@@ -171,7 +171,7 @@ def johansen_closed_form(aspect):
     return 24.0 / (math.sqrt(3 + r * r) - r) ** 2
 
 
-def factors(aspect, edges):
+def _derived_factors(aspect, edges):
     """Biggs's load–mass factors of a two-way panel: {"elastic": (K_L, K_M), "elastoplastic":
     (K_L, K_M), "plastic": (K_L, K_M)}. A clamped panel is elastoplastic on the simply supported
     elastic shape once its edges have yielded, as Biggs takes it."""
@@ -184,6 +184,32 @@ def factors(aspect, edges):
         out["elastoplastic"] = (ss["KL"], ss["KM"])
     else:
         out["elastic"] = (ss["KL"], ss["KM"])
+    return out
+
+
+def ufc_table_3_13(aspect, edges):
+    """UFC 3-340-02 (2008) Table 3-13's load–mass factor in the elastic and elasto-plastic ranges
+    for a two-way element supported on four edges, L / H = `aspect`: all edges fixed
+    0.61 + 0.16 (L/H − 1), all simply supported 0.63 + 0.16 (L/H − 1), held at L/H 2 (0.77 and
+    0.79). Its plastic counterpart, Figure 3-44, is the mechanism's (`yield_line`), which it
+    matches to three figures."""
+    _check(aspect)
+    base = 0.61 if edges == "fixed" else 0.63
+    return base + 0.16 * (min(aspect, 2.0) - 1.0)
+
+
+def factors(aspect, edges, source="derived"):
+    """`factors` as UFC gives them (source "ufc"): Table 3-13's K_LM in the elastic and
+    elasto-plastic ranges, the mechanism's in the plastic; or derived from the shapes."""
+    if source == "derived":
+        return _derived_factors(aspect, edges)
+    if source != "ufc":
+        raise ValueError(source)
+    klm = ufc_table_3_13(aspect, edges)
+    plastic = yield_line(aspect)
+    out = {"elastic": (1.0, klm), "plastic": (plastic["KL"], plastic["KM"])}
+    if edges == "fixed":
+        out["elastoplastic"] = (1.0, klm)
     return out
 
 

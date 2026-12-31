@@ -83,6 +83,32 @@ class YieldLines(unittest.TestCase):
         self.assertAlmostEqual(p["KM"], 1 / 3, delta=0.001)
 
 
+class AgainstUFC(unittest.TestCase):
+    """UFC 3-340-02's own two-way factors: Figure 3-44 (digitised) and Table 3-13."""
+
+    def test_plastic_factor_matches_figure_3_44(self):
+        import json
+        path = os.path.join(ROOT, "Fixtures", "UFC-3-340-02", "two-way-plastic-load-mass.json")
+        with open(path, encoding="utf-8") as handle:
+            curve = json.load(handle)["curve"]
+        position = [p for p, _ in curve]
+        for aspect in (1.0, 1.2, 1.5, 2.0, 3.0):
+            p = plates.yield_line(aspect)
+            x = p["c"] / aspect  # the ridge's end over the long span, the figure's x/L
+            i = max(k for k in range(len(position) - 1) if position[k] <= x)
+            f = (x - position[i]) / (position[i + 1] - position[i])
+            chart = curve[i][1] + f * (curve[i + 1][1] - curve[i][1])
+            self.assertAlmostEqual(p["KM"] / p["KL"], chart, delta=0.002, msg=str(aspect))
+
+    def test_table_3_13(self):
+        self.assertAlmostEqual(plates.ufc_table_3_13(1.0, "simple"), 0.63)
+        self.assertAlmostEqual(plates.ufc_table_3_13(1.5, "fixed"), 0.69)
+        self.assertAlmostEqual(plates.ufc_table_3_13(3.0, "simple"), 0.79)
+        # Square panels: the table within 0.02 of the static shape's factor.
+        self.assertAlmostEqual(plates.ufc_table_3_13(1.0, "simple"), plates.simply_supported(1.0)["KM"]
+                               / plates.simply_supported(1.0)["KL"], delta=0.01)
+
+
 @needs_numpy
 class AgainstBombCAD(unittest.TestCase):
     """BombCAD's transcription of Timoshenko's coefficients against the series and Ritz values."""

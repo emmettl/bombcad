@@ -62,9 +62,28 @@ still not the report.
 **Range.** 0.0674 to 40 m/kg^(1/3) (the positive duration from 0.178); NaN outside, never
 extrapolated.
 
-**Free air.** A spherical free-air burst of W is taken as a hemispherical surface burst of W / 1.8,
-UFC 3-340-02's reflection factor for a burst on the ground (§2-13.3). Kingery and Bulmash's own
-free-air fits are not implemented, so the free-air values hold only as well as that factor.
+**Free air.** `free_air` takes a spherical free-air burst of W as a hemispherical surface burst of
+W / 1.8, UFC 3-340-02's reflection factor for a burst on the ground (§2-13.3). `ufc_free_air` reads
+Kingery and Bulmash's free-air curves instead, as UFC 3-340-02's Figure 2-7 draws them (the manual
+with Change 2 from WBDG, PDF page 159; the figure is vector, so its curves were read from their
+drawing commands, the axes fitted to the printed tick labels within 0.0006 decades:
+`Fixtures/UFC-3-340-02/free-air-burst.json`, by `Scripts/digitise-sources/ufc_loglog.py`). Set
+side by side, the two agree within 1–2% in incident and reflected impulse and positive duration
+from 0.2 to 35 m/kg^(1/3), but not in peak pressure:
+
+| Z, m/kg^(1/3) | 0.2 | 0.3 | 0.5 | 1 | 2 | 3 | 5 | 10 | 20 |
+|---|---|---|---|---|---|---|---|---|---|
+| Incident pressure, factor / chart | 0.88 | 0.87 | 0.92 | 0.95 | 0.94 | 0.96 | 1.00 | 1.03 | 1.07 |
+| Reflected pressure, factor / chart | 0.87 | 0.84 | 0.89 | 0.95 | 0.92 | 0.94 | 1.00 | 1.03 | 1.07 |
+| Arrival, factor / chart | 1.05 | 1.06 | 1.05 | 1.04 | 1.03 | 1.03 | 1.01 | 1.00 | 1.01 |
+| Shock speed, factor / chart | 0.95 | 0.94 | 0.96 | 0.98 | 0.99 | 1.00 | 1.00 | 1.01 | 1.01 |
+
+The chart's own curves hang together: its shock speed is the Rankine–Hugoniot speed of its
+incident pressure within 1.5%, and its reflected pressure the normal reflection within 2%, beyond
+1 m/kg^(1/3) (tested). So the 1.8 factor reads the free-air peak up to 16% low close in and 7% high
+far out; `ufc_free_air` is the better reference for free-air peaks, and `free_air` is kept for
+the comparisons below that were made with it. The report's own free-air fits remain out of reach
+(DTIC refuses the cloud box), so the chart, read to about 0.1%, stands for them.
 
 **Against BombCAD's.** `KingeryBulmash.swift` evaluates M. M. Swisdak's simplified fits (1994):
 polynomials in ln Z, not log10 Z, fitted to the same curves. Over 0.2 to 40 m/kg^(1/3) the two
@@ -81,8 +100,17 @@ scaled distance by 3.6%.
 
 ## Oblique reflection
 
-UFC 3-340-02's Figure 2-193 (the reflected pressure coefficient C_r against the angle of
-incidence) was not available to the cloud session, so `oblique.py` gives two stand-ins:
+`oblique.py` gives UFC 3-340-02's Figure 2-193 itself (the reflected pressure coefficient C_r
+against the angle of incidence) and two other estimates set beside it:
+
+- **The chart** (`figure_2_193`): the figure (the manual with Change 2 from WBDG, PDF page 344,
+  printed 268) read from its drawing commands into
+  `Fixtures/UFC-3-340-02/reflected-pressure-coefficient.json` by
+  `Scripts/digitise-sources/ufc_2_193.py`: 20 curves, 0.2 to 5,000 psi, sampled every degree, the
+  axes within 0.01% of every gridline. Four colours are each used by a high- and a low-pressure
+  curve whose dashes cross between 60 and 66°; the script follows both from 0° and gives each the
+  tail that suits it (the high-pressure curves share one tail to grazing), checked by eye against
+  the page. C_r is interpolated linearly in angle and in log pressure between the curves.
 
 - **Two-shock theory** (`coefficient`): von Neumann's regular reflection of an ideal-gas shock,
   γ = 1.4 (H. W. Liepmann and A. Roshko, *Elements of Gasdynamics*, 1957, §4.11–4.13; G. Ben-Dor,
@@ -96,10 +124,19 @@ incidence) was not available to the cloud session, so `oblique.py` gives two sta
   interpolated in angle and in log pressure. It holds from 0 to 80° over the figure's pressures.
 
 **Tests.** Head-on, the Rankine–Hugoniot reflection; 1 at grazing; 2 for an acoustic wave at any
-angle short of grazing; the strong-shock detachment angle between 38.5° and 41°; and, head-on at
+angle short of grazing; the chart's head-on values within 3.5% of Rankine–Hugoniot from 10 kPa to
+1 MPa and within 3% of the two-shock theory to 30°, its ends (12.2 at 5,000 psi, 2.0 at 0.2 psi,
+1 at grazing); the strong-shock detachment angle between 38.5° and 41°; and, head-on at
 30 kPa, the Figure 2-9 coefficient within 5% of the ideal gas's.
 
-**Validity and the two set side by side.** The ideal gas holds for weak shocks: head-on at 30 kPa
+**Validity and the three set side by side.** Head-on, the chart is the ideal gas within 1% from 7
+kPa to 1 MPa but for 20–35 kPa, where it reads 2.5% low (2.19 at 30 kPa against 2.24); above 1 MPa
+real air raises it (6.5% above the ideal gas at 3 MPa, 23% at 10 MPa). Up to about 35° it follows
+the two-shock theory within 3%. Past detachment the chart rises to a peak a few degrees on (to 9.0
+at 47° for 5,000 psi) and then falls much faster than the linear stand-in: at 60° and 300 kPa it
+is 1.65 against the stand-in's 2.82. Weak shocks (0.2–2 psi) rise from 2 to about 3 between 60
+and 80° before falling to 1. So use the chart; the theory only for checking it in regular
+reflection. The Figure 2-9 coefficient set beside them: head-on at 30 kPa
 C_r is 2.24 against UFC's 2.16, and at 100 kPa 2.74 against 2.73. It falls short of real air for
 strong ones (2,000 kPa and more, within about 1 m/kg^(1/3)), where dissociation raises C_r past the
 ideal gas's limit of 8. In the Mach region it departs from UFC's chart, which rises well before
@@ -133,9 +170,13 @@ against Biggs's closed form within 0.5% for t_d/T from 0.05 to 3 (and the closed
 t_d/T and 2, and 1.55 at t_d/T = 1); the elastic–perfectly plastic
 ductility against the energy solution for an impulse (within 3%) and for a suddenly applied
 constant load, μ = r / (2(r − 1)) with r = R_u/F (within 0.5%), the two asymptotes of Biggs's
-response charts. Biggs's charts themselves were not to hand for readings in between; the
-`python3 Scripts/reference/sdof.py` table gives the reference's values on the charts' axes for
-the Studio to set against them.
+response charts; and UFC 3-340-02's Figure 3-54 itself, Biggs's chart of the largest deflection
+of an elasto-plastic system under a triangular load, within 0.5% at every eighth sampled point of
+six of its curves (r_u/P 0.1 to 2.0). The figure (the manual with Change 2 from WBDG, PDF page 698,
+printed 622) was read from its drawing commands into
+`Fixtures/UFC-3-340-02/elastoplastic-triangular.json` by `Scripts/digitise-sources/ufc_loglog.py`,
+the axes within 0.0003 decades of the printed tick labels; over all 13 curves and every sample the
+reference agrees within 0.16%, so the chart and the integrator are the same calculation.
 
 **Validity.** One-way members, small deflections, no membrane or arching action, no damping by
 default, no shear failure, rate effects only through the resistance given.
@@ -186,13 +227,20 @@ clamped stiffness until the long edges' moment reaches m⁻, then on the simply 
 up to R_u = A γ (m⁺ + m⁻) / a², with the simply supported elastic factors in between, or
 elastic–perfectly plastic on the clamped stiffness if the supports are held.
 
+`sdof.panel(..., factors="ufc")` takes UFC 3-340-02's own load–mass factors instead: Table 3-13's
+in the elastic and elasto-plastic ranges for four supported edges (0.61 + 0.16 (L/H − 1) fixed,
+0.63 + 0.16 (L/H − 1) simply supported, held from L/H 2 at 0.77 and 0.79), and Figure 3-44's in
+the plastic range, which is the mechanism's.
+
 **Tests.** The square plates against Timoshenko's α and β (simply supported 0.00406 and 0.0479,
 clamped 0.00126 and 0.0513); long plates becoming the simply supported and fixed strips (5/384,
 1/8, K_L 0.64, K_M 0.50; 1/384, 1/12); the Ritz solution converged to 2 × 10⁻⁴ between twelve and
 sixteen terms; the yield-line search against Johansen's closed form to 10⁻⁹; the square
 mechanism a pyramid (γ 24, K_L 1/3, K_M 1/6) and the long one a one-way strip (γ 8, K_L 1/2,
 K_M 1/3); a panel's stiffness, resistance and backbone; and a step load's ductility against
-μ = r / (2(r − 1)) within 0.5%.
+μ = r / (2(r − 1)) within 0.5%; the plastic factor against UFC 3-340-02's Figure 3-44 (digitised
+from its drawing commands into `Fixtures/UFC-3-340-02/two-way-plastic-load-mass.json` by
+`Scripts/digitise-sources/ufc_3_44.py`) within 0.002 from b/a 1 to 3; and Table 3-13.
 
 | b/a | α simple | β simple | α clamped | β clamped (edge) | K_LM elastic, simple | K_LM elastic, clamped | K_LM plastic | γ |
 |---|---|---|---|---|---|---|---|---|
@@ -212,19 +260,21 @@ K_M 1/3); a panel's stiffness, resistance and backbone; and a step load's ductil
   tables, so it will notice if they change.
 - **Yield-line resistance.** The same closed form as Johansen's, which the search here reproduces.
 - **Load–mass factors.** BombCAD takes one pair for every aspect ratio, said to be Biggs's Table 5.5
-  rounded over 1 to 2: 0.68 elastic and 0.66 plastic simply supported, 0.64 and 0.67 clamped. The
-  derived elastic factors are 0.63–0.64 simply supported and 0.59–0.62 clamped, and the plastic
-  0.50–0.57 for either: BombCAD's elastic factors are 3–8% higher and its plastic ones 15–34%
-  higher. The plastic factor can be no higher than the one-way strip's 0.67 for any rectangle, and
-  is that only as b/a grows without bound, so BombCAD's 0.66 and 0.67 look like the one-way value
-  rather than a two-way one. Table 5.5 itself was not to hand to say whether Biggs's elastic values are
-  0.68, which would mean a shape other than the exact static one.
+  rounded over 1 to 2: 0.68 elastic and 0.66 plastic simply supported, 0.64 and 0.67 clamped.
+  - *Plastic.* UFC's Figure 3-44 and the mechanism agree: 0.50 for a square panel, 0.52 at b/a
+    1.2, 0.55 at 1.5 and 0.57 at 2, reaching the one-way strip's 0.67 only as b/a grows without
+    bound. BombCAD's 0.66 and 0.67 are that one-way value, 15–34% above a two-way panel's.
+  - *Elastic.* UFC's Table 3-13 rises from 0.63 (simply supported) and 0.61 (fixed) for a square
+    panel to 0.79 and 0.77 at b/a 2; the static shape gives 0.63–0.64 and 0.59–0.62. BombCAD's 0.68
+    and 0.64 sit inside UFC's range, high for squarish panels and low for long ones. The table
+    reaches the one-way value at b/a 2 where the plate's own shape is still far from it: a design
+    simplification, not the plate's.
 - **What that does.** On the same backbone with Biggs's switching, BombCAD's factors give a period
   1–4% longer and peak deflections 0.94–1.10 times the derived factors' over t_d/T 0.05 to 5 and
   R_u/F 0.5 to 1.5 where the ductility stays below about 20; the larger differences (0.80–0.92)
   are only at ductilities over 100, past any failure. So the factors matter little to the level
-  of damage, but the plastic ones are worth correcting with the Table 5.5 values when the Studio
-  has the book.
+  of damage, but the plastic ones disagree with UFC's own figure and are worth correcting (a
+  change of results: the Studio's decision).
 
 **Validity.** Thin plates, small deflections, isotropic stiffness and reinforcement, all four
 edges alike, no membrane action and a uniform load; the clamped panel's edges yield all at once,
@@ -256,18 +306,22 @@ Ballistic Loading of Structures*, 1994, give it) and Kingery–Bulmash's free-ai
 1959 tables for TNT were not to hand; the fit is the comparison here. Per kg^(1/3), 150 shells
 across the charge and 3 mm/kg^(1/3) of air (`Scripts/reference/tables/blast1d-*.json`):
 
-| Z, m/kg^(1/3) | TNT peak / KB | / Brode | TNT impulse / KB | TNT arrival / KB | Balloon peak / KB | Balloon impulse / KB | Balloon arrival / KB |
-|---|---|---|---|---|---|---|---|
-| 0.5 | 1.16 | 0.75 | 0.87 | 0.96 | 1.08 | 0.88 | 1.04 |
-| 0.75 | 1.16 | 1.13 | 0.81 | 0.93 | 1.17 | 0.78 | 0.97 |
-| 1 | 1.11 | 1.19 | 0.70 | 0.93 | 1.13 | 0.70 | 0.95 |
-| 1.5 | 0.98 | 1.14 | 0.72 | 0.96 | 0.99 | 0.72 | 0.96 |
-| 2 | 0.95 | 1.10 | 0.78 | 0.98 | 0.95 | 0.78 | 0.99 |
-| 3 | 0.96 | 1.09 | 0.82 | 1.00 | 0.96 | 0.82 | 1.00 |
-| 4 | 0.96 | 1.07 | 0.81 | 1.00 | 0.98 | 0.81 | 1.00 |
-| 6 | 0.99 | 1.10 | 0.80 | 1.00 | 1.00 | 0.80 | 1.00 |
-| 10 | 0.98 | - | 0.79 | 1.00 | 0.98 | 0.79 | 1.00 |
-| 20 | 0.93 | - | 0.77 | 1.00 | 0.93 | 0.78 | 1.00 |
+| Z, m/kg^(1/3) | TNT peak / KB | / UFC Fig. 2-7 | / Brode | TNT impulse / KB | TNT arrival / KB | Balloon peak / KB | / UFC Fig. 2-7 | Balloon impulse / KB | Balloon arrival / KB |
+|---|---|---|---|---|---|---|---|---|---|
+| 0.5 | 1.16 | 1.06 | 0.75 | 0.87 | 0.96 | 1.08 | 0.99 | 0.88 | 1.04 |
+| 0.75 | 1.16 | 1.10 | 1.13 | 0.81 | 0.93 | 1.17 | 1.11 | 0.78 | 0.97 |
+| 1 | 1.11 | 1.06 | 1.19 | 0.70 | 0.93 | 1.13 | 1.08 | 0.70 | 0.95 |
+| 1.5 | 0.98 | 0.93 | 1.14 | 0.72 | 0.96 | 0.99 | 0.94 | 0.72 | 0.96 |
+| 2 | 0.95 | 0.89 | 1.10 | 0.78 | 0.98 | 0.95 | 0.90 | 0.78 | 0.99 |
+| 3 | 0.96 | 0.92 | 1.09 | 0.82 | 1.00 | 0.96 | 0.92 | 0.82 | 1.00 |
+| 4 | 0.96 | 0.94 | 1.07 | 0.81 | 1.00 | 0.98 | 0.96 | 0.81 | 1.00 |
+| 6 | 0.99 | 1.00 | 1.10 | 0.80 | 1.00 | 1.00 | 1.01 | 0.80 | 1.00 |
+| 10 | 0.98 | 1.01 | - | 0.79 | 1.00 | 0.98 | 1.01 | 0.79 | 1.00 |
+| 20 | 0.93 | 0.99 | - | 0.77 | 1.00 | 0.93 | 0.99 | 0.78 | 1.00 |
+
+"KB" is `free_air`, the surface burst of W / 1.8; "UFC Fig. 2-7" is `ufc_free_air`. Against the
+chart the far-field peaks agree within 1% from 6 m/kg^(1/3): the 7% shortfall at 20 against the
+factor was the factor's.
 
 The balloon is BombCAD's (4.184 MJ/kg at 1,600 kg/m³, ideal gas); "-" where Brode's fit ends (below 0.1 bar).
 
@@ -352,17 +406,16 @@ ground's reflection included) and 1.00–1.02 of its arrival.
 
 ## Limitations
 
-- The Kingery–Bulmash coefficients were checked against IATG's examples, physics and Swisdak's fit,
-  not against the 1984 report itself, which was out of reach.
-- UFC's Figure 2-193 was not available; its stand-ins are theory (regular reflection) and a
-  coefficient backed out of Figure 2-9, which is rough.
-- Biggs's response charts were not available for readings between their asymptotes; UFC
-  3-340-02's own charts of the same responses (Chapter 3) would serve, being public, but WBDG was
-  out of reach.
-- Kingery and Bulmash's spherical free-air fits are not implemented (the W / 1.8 surface burst
-  stands in), for want of the report.
-- Biggs's Table 5.5 was not to hand: the two-way panels' factors are derived from plate theory and
-  set beside BombCAD's, not checked against the table.
+- The Kingery–Bulmash coefficients were checked against IATG's examples, physics, Swisdak's fit and
+  a second open-source transcription, not against the 1984 report itself, which DTIC would not
+  serve to the cloud box.
+- Kingery and Bulmash's free-air fits are not implemented as fits; the free-air reference is UFC's
+  Figure 2-7, digitised (to about 0.1%), or the W / 1.8 surface burst.
+- The digitised UFC figures are charts: they carry whatever rounding and drafting the manual's
+  authors gave them, and the 2,000 and 1,000 psi curves of Figure 2-193 cross the low-pressure
+  ones where their tails were assigned by the script.
+- Biggs's Table 5.5 itself was not to hand; the two-way factors are checked against plate theory
+  and UFC's Table 3-13 and Figure 3-44.
 - The one-dimensional solver has no afterburning, real-gas air or programmed burn, and its
   far-field peaks depend on its viscosity by about ±5%.
 - The references need NumPy (`sdof.py` needs nothing beyond Python); without it their tests print
