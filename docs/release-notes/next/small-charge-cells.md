@@ -1,3 +1,0 @@
-kind: changed
-
-**The quick estimate's façade loads for small charges on coarse cells are now taken halfway between the two readings.** Below about 2.4 t on the explorer's 2 m cells, the charge's cells lie coarser than the estimate was fitted over. Its cell term was carried on and read 8–38% low against converged runs, while holding it read up to 41% high in a street. It is now taken halfway, in proportion, and reads from 19% low to 8% high on the square's and street's 50 and 500 kg runs ([the surrogate](../../surrogate-first-look.md#small-charges-on-coarse-cells)). The estimates for larger charges are unchanged.
