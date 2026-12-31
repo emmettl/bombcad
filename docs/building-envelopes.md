@@ -539,7 +539,13 @@ Each component of an envelope (a wall panel, a roof, a glazing pane) can be give
 single degree of freedom driven by the load the air puts on it, the air still seeing the building
 whole: `SDOFSystem` integrates K_LM m ẍ + R(x) = p(t) per unit area after Biggs (1964) as UFC
 3-340-02 (2008) gives it, with a multi-linear resistance, elastic unloading, rebound, and UFC's
-load–mass factors through yield. `EnvelopePanel` builds the systems:
+load–mass factors through yield. A two-way panel's plastic factor is its yield-line mechanism's
+(`EnvelopePanel.mechanismLoadMass`), as UFC 3-340-02's Figure 3-44 charts it: 0.50 for a square
+panel, 0.52 at an aspect ratio of 1.2, 0.55 at 1.5 and 0.57 at 2, reaching the one-way strip's
+0.66 only for a very long panel; an arching wall keeps the strip's, its mechanism being one-way.
+Before this every two-way panel took 0.66 or 0.67, the one-way value (found against the figure in
+[reference calculations](reference-calculations.md)). Its elastic factor, 0.68 simply supported
+and 0.64 clamped, lies inside UFC Table 3-13's 0.61–0.79. `EnvelopePanel` builds the systems:
 
 - **Reinforced concrete**: the yield-line resistance of a two-way panel on the bars' and concrete's
   dynamic strengths (UFC Table 4-1: 1.17 and 1.19), the stiffness of a clamped or simply supported
