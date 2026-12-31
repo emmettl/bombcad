@@ -506,7 +506,9 @@ asks them in that order, the first free takes them, and when none is free it pri
 reason and runs here. Each needs what the mini has: an SSH key from the Studio, and Xcode's
 toolchain. `check-remote`, `check-anywhere` and the test-impact map still use `host` alone. The
 list was added in December 2026 and is tested with made-up states (`Scripts/test-check-affected.py`),
-not yet with a second Mac. Without the file nothing goes to another Mac. **When to use which:** `make check` here when the
+not yet with a second Mac. Without the file nothing goes to another Mac.
+
+**When to use which:** `make check` here when the
 Studio is quiet or the change needs this Mac (the M4 Max's timings, the app's window);
 `make check-anywhere` otherwise, which is most of the time; `make check-remote` to keep this Mac
 free for a measurement.

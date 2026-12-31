@@ -44,7 +44,8 @@ Lint and ci-test run here. The build and tests (the strict build, the IFC conver
 test run; or the full check) run under gpu-slot here, unless this Mac's line is long (--min-waiting
 jobs waiting, 3 by default, or more memory declared than its budget) and another Mac in
 ~/.config/bombcad/remote.json is free (its "host", then its "hosts" in order, the first free taking
-them; Scripts/remote.py, in a second lane there if one is safe): then there, the same steps from a copy of this worktree, their output streamed back and their exit
+them; Scripts/remote.py, in a second lane there if one is safe): then there, the same steps from a
+copy of this worktree, their output streamed back and their exit
 status returned. `--local` and `--remote` choose. The digests always run here (the cache and the
 merge base's history are here), beside the steps when those went to the other Mac. Run under
 gpu-slot itself, it holds a slot, so it stays here (the full check goes to `make check-anywhere`,
