@@ -1,4 +1,5 @@
-"""Biggs's elastic–plastic single degree of freedom for one-way members under a blast pulse.
+"""Biggs's elastic–plastic single degree of freedom for one-way members and two-way panels under
+a blast pulse.
 
     python3 Scripts/reference/sdof.py
 
@@ -16,6 +17,12 @@ member's resistance as a total load, and K_LM = K_M / K_L its load–mass factor
 the member passes from elastic to plastic (Biggs Table 5.1, UFC Table 3-12). The resistance is
 elastic, then elastic–plastic for a fixed member once its supports yield, then perfectly plastic;
 unloading is elastic, and the member rebounds to the same resistance the other way.
+
+Two-way panels (`panel`) are rectangular plates under a uniform pressure, simply supported or
+clamped on all four edges, built as Biggs (§5.6) and UFC (§3-12) build them: the elastic stiffness
+and the moment that yields a clamped panel's edges from plate theory, the ultimate resistance from
+Johansen's yield lines, and the load–mass factors from the elastic and mechanism shapes. Those
+come from `plates.py` (NumPy for a clamped panel), derived rather than read from Biggs's Table 5.5.
 
 Pulses are piecewise linear in time: `triangular` (a peak decaying linearly to zero, Biggs's chart
 load) and `bilinear` (a peak, a knee, and zero, UFC's fictitious bilinear form, Figure 3-216's).
@@ -59,6 +66,14 @@ class Member:
     regimes: list  # regime name of each segment
     support: str
     load: str
+    factors: dict = None  # {regime: (K_L, K_M)}, in place of FACTORS (two-way panels)
+
+    def load_mass(self, regime):
+        """K_LM in `regime`; a regime the member's factors lack takes the plastic one."""
+        if self.factors is None:
+            return load_mass_factor(self.support, self.load, regime)
+        kl, km = self.factors.get(regime, self.factors["plastic"])
+        return km / kl
 
     @property
     def stiffness(self):
@@ -87,7 +102,7 @@ class Member:
         return 2.0 * (ru * xl - area) / ru
 
     def natural_period(self, regime="elastic"):
-        km = load_mass_factor(self.support, self.load, regime) * self.mass
+        km = self.load_mass(regime) * self.mass
         return 2.0 * math.pi * math.sqrt(km / self.stiffness)
 
 
@@ -115,6 +130,45 @@ def beam(span, mass_per_length, EI, support, load, mp, mp_support=None):
         ru, k = 4.0 * (ms + mp) / L, 192.0 * EI / L**3
         return Member(M, [(ru / k, ru)], ["elastic"], support, load)
     raise ValueError(support)
+
+
+def panel(a, b, mass_per_area, rigidity, m_positive, m_negative=None, edges="simple",
+          supports_yield=True):
+    """A two-way panel a × b (m, either order) under a uniform pressure, as an SDOF system in
+    total loads: `mass_per_area` (kg/m²), plate rigidity D = E t³ / 12 (1 − ν²) (N m), moment
+    capacities per unit width m⁺ at the middle and m⁻ at the edges (N m/m, both ways alike, m⁻
+    m⁺ if not given), `edges` "simple" or "fixed".
+
+    Simply supported: elastic–perfectly plastic, k = A D / (α a⁴), R_u = A γ m⁺ / a². Clamped:
+    elastic on the clamped stiffness until the moment at the middle of a long edge reaches m⁻, then
+    on the simply supported stiffness up to R_u = A γ (m⁺ + m⁻) / a² (Biggs's bilinear backbone,
+    all four edges yielding together), or elastic–perfectly plastic on the clamped stiffness with
+    `supports_yield` False. ν is 0.3, as in the plate coefficients."""
+    import plates
+
+    a, b = min(a, b), max(a, b)
+    aspect, area = b / a, a * b
+    ss = plates.simply_supported(aspect)
+    mechanism = plates.yield_line(aspect)
+    factors = plates.factors(aspect, edges)
+    mass = mass_per_area * area
+    if edges == "simple":
+        k = area * rigidity / (ss["alpha"] * a**4)
+        ru = area * mechanism["gamma"] * m_positive / a**2
+        return Member(mass, [(ru / k, ru)], ["elastic"], "panel-simple", "uniform", factors)
+    if edges != "fixed":
+        raise ValueError(edges)
+    mn = m_positive if m_negative is None else m_negative
+    cl = plates.clamped(aspect)
+    k = area * rigidity / (cl["alpha"] * a**4)
+    ru = area * mechanism["gamma"] * (m_positive + mn) / a**2
+    re = area * mn / (cl["beta"] * a**2)
+    if not supports_yield or re >= ru:
+        return Member(mass, [(ru / k, ru)], ["elastic"], "panel-fixed", "uniform", factors)
+    kep = area * rigidity / (ss["alpha"] * a**4)
+    x1 = re / k
+    return Member(mass, [(x1, re), (x1 + (ru - re) / kep, ru)], ["elastic", "elastoplastic"],
+                  "panel-fixed", "uniform", factors)
 
 
 def elastic_plastic(mass, stiffness, ultimate, support="simple", load="uniform"):
@@ -200,7 +254,7 @@ def respond(member, pulse, until=None, dt=None, damping=0.0, constant_factor=Non
     dt = dt or T / 1000.0
     until = until or pulse[-1][0] + 3.0 * T
     spring = _Spring(member)
-    km = lambda regime: (constant_factor or load_mass_factor(member.support, member.load, regime)) * member.mass
+    km = lambda regime: (constant_factor or member.load_mass(regime)) * member.mass
     c = damping * 2.0 * math.sqrt(member.stiffness * km("elastic"))
     t, x, v = 0.0, 0.0, 0.0
     m = km("elastic")
@@ -265,7 +319,7 @@ def impulsive_ductility(impulse, member):
     (t_d / T -> 0), by energy with one load–mass factor, the elastic one, as Biggs's charts take
     it: I^2 / (2 K_LM M) = R_u (X_m - X_el / 2), or the elastic amplitude when that is less than
     the elastic limit's energy."""
-    me = load_mass_factor(member.support, member.load, "elastic") * member.mass
+    me = member.load_mass("elastic") * member.mass
     ru, xe = member.ultimate, member.elastic_limit
     energy = impulse**2 / (2.0 * me)
     elastic_energy = 0.5 * ru * xe

@@ -10,7 +10,8 @@ and outputs and to list where the methods differ (below, under each reference).
 |---|---|---|
 | [Kingery–Bulmash](#kingerybulmash) | `kingery_bulmash.py` | Incident and normally reflected peak pressure, impulse, arrival, positive duration and shock speed of TNT against scaled distance, surface and free-air bursts |
 | [Oblique reflection](#oblique-reflection) | `oblique.py` | The reflected pressure coefficient against the angle of incidence |
-| [Biggs SDOF](#biggs-sdof) | `sdof.py` | The elastic–plastic response of one-way members to triangular and bilinear pulses |
+| [Biggs SDOF](#biggs-sdof) | `sdof.py` | The elastic–plastic response of one-way members and two-way panels to triangular and bilinear pulses |
+| [Two-way panels](#two-way-panels) | `plates.py` | A rectangular plate's elastic coefficients, yield-line resistance and transformation factors, simply supported or clamped |
 | [One-dimensional blast](#one-dimensional-blast) | `blast1d.py` | A spherical burst of TNT (JWL products) or of an ideal-gas balloon in air, gauge by gauge |
 | [Comparison](#running-the-comparison) | `compare.py` | BombCAD's gauges against the above, by scaled distance |
 
@@ -19,6 +20,7 @@ The tests run with the other scripts' in `make ci-test`:
 ```bash
 python3 Scripts/reference/test-kingery-bulmash.py
 python3 Scripts/reference/test-sdof.py
+python3 Scripts/reference/test-plates.py
 python3 Scripts/reference/test-blast1d.py
 python3 Scripts/reference/test-compare.py
 ```
@@ -48,7 +50,14 @@ That last check found one slip in the transcription: the middle piece of the pos
 (1.01 to 2.78 m/kg^(1/3)) had K0 = +2.12492525216, which takes the curve to 10⁻¹³ ms by Z = 1.5.
 With −2.12492525216 it meets its neighbours within 1.5% and 0.9%, its U spans −2 to 2 like every
 other piece, and it agrees with Swisdak's independent fit (below) within 1.6%. The sign is
-restored in the code, with a comment; the Studio should confirm it against the report.
+restored in the code, with a comment; the Studio should confirm it against the report. A second
+open-source transcription, github.com/jamesenorman2/Blast-Calculator (read 31 December 2026; it
+cites IATG 01.80 and the SaferGuard calculator), carries the same piece with −2.12492525216. Its
+coefficients are otherwise these, but for two digits far down: the incident pressure's C4 is
+0.0988554365274 there and 0.0988534365274 here, and the reflected impulse's C0 2.70588058032
+there and 2.70588058103 here. The difference moves those curves by less than 0.01%, but it shows
+the two were not copied one from the other, so the sign has two transcriptions behind it. It is
+still not the report.
 
 **Range.** 0.0674 to 40 m/kg^(1/3) (the positive duration from 0.178); NaN outside, never
 extrapolated.
@@ -149,8 +158,77 @@ equation per unit area, with these differences in method:
   reference rebounds to the full resistance, as Biggs's charts do.
 - **Load.** BombCAD holds the pressure constant over each recorded bin; the reference interpolates
   linearly.
-- **Two-way panels.** BombCAD's walls, roofs and panes are two-way panels with Biggs's Table 5.5
-  factors and yield-line resistances, which the reference does not implement.
+- **Two-way panels.** BombCAD's walls, roofs and panes are two-way panels; the reference builds
+  them with `panel` from plate theory (below), and they differ from BombCAD's in their load–mass
+  factors.
+
+## Two-way panels
+
+**Source.** A rectangular plate a × b (a the shorter side) under a uniform pressure, simply
+supported or clamped on all four edges, Poisson's ratio 0.3, derived rather than read from tables:
+
+- **Simply supported, elastic.** Navier's double sine series (S. Timoshenko and
+  S. Woinowsky-Krieger, *Theory of Plates and Shells*, 2nd ed., 1959, §30), over odd m and n to
+  801: the deflection at the middle α q a⁴ / D, the moment there β q a², and the shape's integrals
+  in closed form.
+- **Clamped, elastic.** A Ritz solution of the clamped plate's energy with products of
+  (1 − ξ²)² P_2i(ξ), Legendre polynomials, twelve each way: α, the moment at the middle of a long
+  edge (the largest) and the shape.
+- **Plastic.** Johansen's hip-roof yield-line mechanism for isotropic reinforcement (R. P.
+  Johansen, *Yield-Line Formulae for Slabs*, 1972; UFC 3-340-02, 2008, §3-5), the ridge's ends
+  found by a search for least resistance rather than from the closed form, so that the two check
+  each other.
+
+Biggs's transformation factors follow from the shapes, scaled to 1 at the middle: K_L the mean
+of φ, K_M the mean of φ² (J. M. Biggs, 1964, §5.6). `sdof.panel` builds the SDOF system from
+them: simply supported, elastic–perfectly plastic at R_u = A γ m⁺ / a²; clamped, elastic on the
+clamped stiffness until the long edges' moment reaches m⁻, then on the simply supported stiffness
+up to R_u = A γ (m⁺ + m⁻) / a², with the simply supported elastic factors in between, or
+elastic–perfectly plastic on the clamped stiffness if the supports are held.
+
+**Tests.** The square plates against Timoshenko's α and β (simply supported 0.00406 and 0.0479,
+clamped 0.00126 and 0.0513); long plates becoming the simply supported and fixed strips (5/384,
+1/8, K_L 0.64, K_M 0.50; 1/384, 1/12); the Ritz solution converged to 2 × 10⁻⁴ between twelve and
+sixteen terms; the yield-line search against Johansen's closed form to 10⁻⁹; the square
+mechanism a pyramid (γ 24, K_L 1/3, K_M 1/6) and the long one a one-way strip (γ 8, K_L 1/2,
+K_M 1/3); a panel's stiffness, resistance and backbone; and a step load's ductility against
+μ = r / (2(r − 1)) within 0.5%.
+
+| b/a | α simple | β simple | α clamped | β clamped (edge) | K_LM elastic, simple | K_LM elastic, clamped | K_LM plastic | γ |
+|---|---|---|---|---|---|---|---|---|
+| 1.0 | 0.00406 | 0.0479 | 0.00127 | 0.0513 | 0.626 | 0.593 | 0.500 | 24.00 |
+| 1.2 | 0.00565 | 0.0627 | 0.00172 | 0.0639 | 0.627 | 0.595 | 0.522 | 20.25 |
+| 1.5 | 0.00772 | 0.0812 | 0.00220 | 0.0757 | 0.629 | 0.602 | 0.547 | 16.97 |
+| 2.0 | 0.01013 | 0.1017 | 0.00253 | 0.0829 | 0.637 | 0.623 | 0.574 | 14.14 |
+
+`python3 Scripts/reference/plates.py` prints them at every tenth from 1 to 2.
+
+**Against BombCAD's.** `EnvelopePanel` in `EnvelopeComponentResistance.swift`:
+
+- **Elastic coefficients.** Its Timoshenko tables agree with these: the moments within 0.15% and the
+  deflections within 0.5%, all within the rounding of three figures except the simply supported α
+  at b/a 1.1 (0.00485 against 0.004869) and 1.4 (0.00705 against 0.007085), each a unit or two
+  in the last place, whether in Timoshenko's table or its transcription. The test reads the Swift
+  tables, so it will notice if they change.
+- **Yield-line resistance.** The same closed form as Johansen's, which the search here reproduces.
+- **Load–mass factors.** BombCAD takes one pair for every aspect ratio, said to be Biggs's Table 5.5
+  rounded over 1 to 2: 0.68 elastic and 0.66 plastic simply supported, 0.64 and 0.67 clamped. The
+  derived elastic factors are 0.63–0.64 simply supported and 0.59–0.62 clamped, and the plastic
+  0.50–0.57 for either: BombCAD's elastic factors are 3–8% higher and its plastic ones 15–34%
+  higher. The plastic factor can be no higher than the one-way strip's 0.67 for any rectangle, and
+  is that only as b/a grows without bound, so BombCAD's 0.66 and 0.67 look like the one-way value
+  rather than a two-way one. Table 5.5 itself was not to hand to say whether Biggs's elastic values are
+  0.68, which would mean a shape other than the exact static one.
+- **What that does.** On the same backbone with Biggs's switching, BombCAD's factors give a period
+  1–4% longer and peak deflections 0.94–1.10 times the derived factors' over t_d/T 0.05 to 5 and
+  R_u/F 0.5 to 1.5 where the ductility stays below about 20; the larger differences (0.80–0.92)
+  are only at ductilities over 100, past any failure. So the factors matter little to the level
+  of damage, but the plastic ones are worth correcting with the Table 5.5 values when the Studio
+  has the book.
+
+**Validity.** Thin plates, small deflections, isotropic stiffness and reinforcement, all four
+edges alike, no membrane action and a uniform load; the clamped panel's edges yield all at once,
+where UFC lets the long edges yield first.
 
 ## One-dimensional blast
 
@@ -278,7 +356,13 @@ ground's reflection included) and 1.00–1.02 of its arrival.
   not against the 1984 report itself, which was out of reach.
 - UFC's Figure 2-193 was not available; its stand-ins are theory (regular reflection) and a
   coefficient backed out of Figure 2-9, which is rough.
-- Biggs's response charts were not available for readings between their asymptotes.
+- Biggs's response charts were not available for readings between their asymptotes; UFC
+  3-340-02's own charts of the same responses (Chapter 3) would serve, being public, but WBDG was
+  out of reach.
+- Kingery and Bulmash's spherical free-air fits are not implemented (the W / 1.8 surface burst
+  stands in), for want of the report.
+- Biggs's Table 5.5 was not to hand: the two-way panels' factors are derived from plate theory and
+  set beside BombCAD's, not checked against the table.
 - The one-dimensional solver has no afterburning, real-gas air or programmed burn, and its
   far-field peaks depend on its viscosity by about ±5%.
 - The references need NumPy (`sdof.py` needs nothing beyond Python); without it their tests print
