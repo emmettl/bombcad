@@ -101,5 +101,22 @@ class Behaviour(unittest.TestCase):
         self.assertGreater(switching, 0.9 * held)
 
 
+class AgainstUFCFigure354(unittest.TestCase):
+    """UFC 3-340-02's Figure 3-54, Biggs's chart of an elasto-plastic system under a triangular
+    load (digitised from its drawing commands), against the integrator."""
+
+    def test_chart_within_half_a_percent(self):
+        import json
+        path = os.path.join(HERE, "..", "..", "Fixtures", "UFC-3-340-02", "elastoplastic-triangular.json")
+        with open(path, encoding="utf-8") as handle:
+            curves = json.load(handle)["curves"]
+        for label in ("0.1", "0.5", "0.9", "1.0", "1.2", "2.0"):
+            ratio = float(label)
+            for td, chart in curves[label][::8]:
+                m = sdof.elastic_plastic(1.0, TWO_PI**2, ratio)
+                mu = sdof.peak_ductility(m, sdof.triangular(1.0, td), constant_factor=1.0, until=td + 6.0)
+                self.assertAlmostEqual(mu / chart, 1, delta=0.005, msg=f"r_u/P {label}, t_d/T {td}")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -133,7 +133,7 @@ def beam(span, mass_per_length, EI, support, load, mp, mp_support=None):
 
 
 def panel(a, b, mass_per_area, rigidity, m_positive, m_negative=None, edges="simple",
-          supports_yield=True):
+          supports_yield=True, factors="derived"):
     """A two-way panel a × b (m, either order) under a uniform pressure, as an SDOF system in
     total loads: `mass_per_area` (kg/m²), plate rigidity D = E t³ / 12 (1 − ν²) (N m), moment
     capacities per unit width m⁺ at the middle and m⁻ at the edges (N m/m, both ways alike, m⁻
@@ -143,14 +143,16 @@ def panel(a, b, mass_per_area, rigidity, m_positive, m_negative=None, edges="sim
     elastic on the clamped stiffness until the moment at the middle of a long edge reaches m⁻, then
     on the simply supported stiffness up to R_u = A γ (m⁺ + m⁻) / a² (Biggs's bilinear backbone,
     all four edges yielding together), or elastic–perfectly plastic on the clamped stiffness with
-    `supports_yield` False. ν is 0.3, as in the plate coefficients."""
+    `supports_yield` False. ν is 0.3, as in the plate coefficients. `factors` "derived" takes the
+    load–mass factors from the plate's shapes, "ufc" from UFC 3-340-02's Table 3-13 and Figure
+    3-44 (`plates.factors`)."""
     import plates
 
     a, b = min(a, b), max(a, b)
     aspect, area = b / a, a * b
     ss = plates.simply_supported(aspect)
     mechanism = plates.yield_line(aspect)
-    factors = plates.factors(aspect, edges)
+    factors = plates.factors(aspect, edges, factors)
     mass = mass_per_area * area
     if edges == "simple":
         k = area * rigidity / (ss["alpha"] * a**4)
