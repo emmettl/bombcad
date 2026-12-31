@@ -17,7 +17,12 @@ extension Trait where Self == TimeLimitTrait {
     /// Thirty minutes, for the suites whose tests wait behind the others in a full `make check`.
     /// Their tests take seconds to a few minutes alone, but in the five full runs of 25 Dec 2026, at
     /// load averages of 25 to 130, each had a test taking 450 to 615 s, and those over ten minutes
-    /// stopped `make release` for 0.10.0. Why they wait so long behind other suites is still to be
-    /// found; until then a run must take three times as long before it is called a hang.
+    /// stopped `make release` for 0.10.0. They wait for the main actor: on 31 Dec 2026 it was held
+    /// for up to 66 s at a time, about 900 s of a 1,850 s run, while the task pool answered within
+    /// 10 ms. Samples taken in those waits found it mostly in `SimulationModel.rebuild`, which loads
+    /// a scene into its solver on the main actor, the one-dimensional start of the blast included,
+    /// in a debug build, for dozens of tests at once; these suites need many short turns on it.
+    /// Keeping more solved starts cut that time by about a quarter, but tests still took up to
+    /// 890 s, so a run must still take three times as long before it is called a hang.
     static var longHangLimit: Self { .timeLimit(.minutes(30)) }
 }

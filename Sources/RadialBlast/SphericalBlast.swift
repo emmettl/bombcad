@@ -738,9 +738,11 @@ extension SphericalBlast {
     }
 
     /// The last few solutions, newest last: runs of one scene, and tests of alike scenes, start
-    /// from one charge again and again.
+    /// from one charge again and again. Sixteen: the app's tests ask for 23 different solutions in
+    /// 88 calls, and with only four kept 42 of the calls solved again, taking 309 s of the main
+    /// thread at load averages of 60 to 85; with sixteen kept, 26 calls took 170 s (31 Dec 2026).
     private static let solutions = Mutex<[(key: Key, blast: SphericalBlast)]>([])
-    private static let kept = 4
+    private static let kept = 16
 
     /// This blast, unrun, run until the shock reaches `radius` metres or the clock `limit` seconds
     /// (`run(toShockRadius:until:)`), or the same solution kept from an earlier call that asked for
