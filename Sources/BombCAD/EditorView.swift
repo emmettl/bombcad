@@ -39,9 +39,9 @@ struct EditorView: View {
                                 }
                             }
                             HStack {
-                                Button("Inspect / edit source…") { model.inspectImport(id: imported.id) }
+                                Button("Inspect / Edit Source…") { model.inspectImport(id: imported.id) }
                                 if imported.isAttached {
-                                    Button("Detach geometry") { model.detachImport(id: imported.id) }
+                                    Button("Detach Geometry") { model.detachImport(id: imported.id) }
                                 }
                             }
                             if imported.behavior == .deformable,
@@ -50,10 +50,10 @@ struct EditorView: View {
                                 }
                                 )
                             {
-                                Button("Edit structural parts") { model.selection = .part(part.id) }
+                                Button("Edit Structural Parts") { model.selection = .part(part.id) }
                             }
                             Button(
-                                imported.isAttached ? "Remove model" : "Remove saved source",
+                                imported.isAttached ? "Remove Model" : "Remove Saved Source",
                                 role: .destructive
                             ) { model.removeImport(id: imported.id) }
                             ForEach(imported.preview.warnings, id: \.self) { warning in

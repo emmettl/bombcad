@@ -117,13 +117,13 @@
                         Button("Cancel Download") { explorer.cancelBeirutDownload() }
                     }
                 } else if !explorer.beirutStatus.isEmpty {
-                    Text(explorer.beirutStatus).foregroundStyle(.red)
+                    ErrorNote(explorer.beirutStatus)
                 }
                 if explorer.isOpening {
                     ProgressView("Laying out the scene…").controlSize(.small)
                 }
                 if let problem = explorer.problem {
-                    Text(problem).foregroundStyle(.red)
+                    ErrorNote(problem)
                 }
             }
             .frame(maxWidth: 520)
@@ -250,10 +250,10 @@
                 HStack {
                     Text("Move it 10 m")
                     Spacer()
-                    Button("10 m west", systemImage: "arrow.left") { explorer.nudge(east: -10, north: 0) }
-                    Button("10 m north", systemImage: "arrow.up") { explorer.nudge(east: 0, north: 10) }
-                    Button("10 m south", systemImage: "arrow.down") { explorer.nudge(east: 0, north: -10) }
-                    Button("10 m east", systemImage: "arrow.right") { explorer.nudge(east: 10, north: 0) }
+                    Button("10 m West", systemImage: "arrow.left") { explorer.nudge(east: -10, north: 0) }
+                    Button("10 m North", systemImage: "arrow.up") { explorer.nudge(east: 0, north: 10) }
+                    Button("10 m South", systemImage: "arrow.down") { explorer.nudge(east: 0, north: -10) }
+                    Button("10 m East", systemImage: "arrow.right") { explorer.nudge(east: 10, north: 0) }
                 }
                 .labelStyle(.iconOnly)
             }
@@ -423,16 +423,16 @@
                     HStack {
                         Text("Move it 5 m")
                         Spacer()
-                        Button("Wall 5 m west", systemImage: "arrow.left") {
+                        Button("Wall 5 m West", systemImage: "arrow.left") {
                             explorer.nudgeWall(east: -5, north: 0)
                         }
-                        Button("Wall 5 m north", systemImage: "arrow.up") {
+                        Button("Wall 5 m North", systemImage: "arrow.up") {
                             explorer.nudgeWall(east: 0, north: 5)
                         }
-                        Button("Wall 5 m south", systemImage: "arrow.down") {
+                        Button("Wall 5 m South", systemImage: "arrow.down") {
                             explorer.nudgeWall(east: 0, north: -5)
                         }
-                        Button("Wall 5 m east", systemImage: "arrow.right") {
+                        Button("Wall 5 m East", systemImage: "arrow.right") {
                             explorer.nudgeWall(east: 5, north: 0)
                         }
                     }

@@ -88,7 +88,7 @@ struct MapBuildingsSection: View {
 
     var body: some View {
         Section("Map buildings") {
-            Button("Read map buildings…") { isImporting = true }
+            Button("Read Map Buildings…") { isImporting = true }
                 .help(
                     "Building footprints and heights from an OpenStreetMap extract (.osm) or GeoJSON you have "
                         + "downloaded. Placed as solid, exposure-only envelopes.")
@@ -101,7 +101,7 @@ struct MapBuildingsSection: View {
                         "Leave open ground where a footprint holds the charge, so that it goes off in the open. "
                             + "Off, the building stands and the charge, buried in its solid block, releases nothing."
                     )
-                Button("Place buildings") { place(loaded.buildings) }
+                Button("Place Buildings") { place(loaded.buildings) }
                     .disabled(Double(longitude) == nil || Double(latitude) == nil)
             }
             if let message {

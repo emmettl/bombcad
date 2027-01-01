@@ -48,7 +48,7 @@ struct AdditionalChargesView: View {
                 }
                 .padding(.vertical, 2)
             }
-            Button("Add a charge") {
+            Button("Add a Charge") {
                 var next = model.settings.scenario.charge
                 next.delay = nil
                 let size = model.domainSize

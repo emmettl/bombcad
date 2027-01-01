@@ -118,7 +118,7 @@ floor's file. Put the levels network's `field-unet-l4-strict.bcfw` beside it, or
 `BOMBCAD_FIELD_MODEL_LEVELS`. With the option on, a drag's preview runs the networks again at each
 place of the charge.
 
-**Check on this Mac**, under the option once it is on, says whether the model runs on this Mac.
+**Check on This Mac**, under the option once it is on, says whether the model runs on this Mac.
 It runs both networks twice, in a process of their own, on a built-in district of 1,250 × 1,250
 cells (5 km square). It then shows:
 
@@ -232,7 +232,7 @@ Standing of results, Playback, Display and Solver. The settings added or changed
   rather than illustrative. See [fragments](fragments.md#in-the-app).
 - **Envelope building damage** judges each exposure-only building's walls, roofs and panes as the
   run goes. Its list gives each building's level, panes broken, freestanding walls and the pressure
-  let inside; **Show damage in the view** colours the buildings by it, and **Export damage…** writes
+  let inside; **Show damage in the view** colours the buildings by it, and **Export Damage…** writes
   it as JSON. See [one-way damage](building-envelopes.md#one-way-damage-single-degree-of-freedom).
 
 In **Edit layout**, the **Exposure-only buildings** section sets each envelope's **Walls**:
@@ -620,7 +620,7 @@ raw OBJ reference, a two-storey duplex, structural beams, an imperial column, a 
 expected behaviour and reproducible provenance. IFCZIP/IFCXML are not read.
 
 The importer retains each source mesh, its units/orientation and placement in the saved layout.
-**Inspect / edit source…** in Edit layout reopens an import without its original file. Changing
+**Inspect / Edit Source…** in Edit layout reopens an import without its original file. Changing
 the air grid regenerates retained geometry in the background; the simulation pauses until the
 new geometry is ready. Source edits replace that model rather than adding another copy.
 
@@ -655,7 +655,7 @@ only the preview; every source part still imports. The model default remains lin
 without an override. Geometry warnings can be filtered by source part IDs, including cavity
 boundaries; placement filtering uses overlapping sampled regions.
 
-Compare grids samples coarse, medium and fine without changing the chosen grid or live layout.
+**Compare Grids** samples coarse, medium and fine without changing the chosen grid or live layout.
 The table shows cells, sampled volume changes, parts absent at one grid but present at a finer
 one, and estimated air-memory cost. Measured thin features/gaps suggest a grid when two cells
 fit across the smallest sampled dimension; unresolved finest-grid features are called out.
@@ -705,7 +705,7 @@ The interactive 3D preview overlays the source wireframe (cyan) and sampled simu
 (blue). Orange regions identify thin features or narrow gaps sampled along X, Y and Z; red
 regions identify potentially missing surfaces. Toggle layers, orbit and zoom, or select a
 region to focus the camera, or reset the view. Warnings group potentially missing surfaces
-separately from resolution risks. **Preview finer grid** advances to the next available grid;
+separately from resolution risks. **Preview Finer Grid** advances to the next available grid;
 the finest grid is explicitly identified, since refinement does not guarantee resolution.
 Region descriptions include approximate position, extent and the
 minimum sampled feature dimension. Empty previews show geometry lost on a coarse grid, but
@@ -719,7 +719,7 @@ near other occupied geometry can escape detection.
 
 Deformable regeneration preserves the body's main material and source part assignments. Changes to individual generated regions,
 openings, reinforcement or supports block regeneration to avoid overwriting local edits.
-**Detach geometry** keeps the current geometry and edits while stopping source regeneration.
+**Detach Geometry** keeps the current geometry and edits while stopping source regeneration.
 The mesh remains saved and available for inspection; detached geometry is independent. Grid
 changes cannot then restore lost features. Layouts saved by the earlier importer remain
 readable, but their discarded sources cannot be recovered automatically.
@@ -787,7 +787,7 @@ no ISO-8859-1, ISO-8859-15 or Windows-1252 encoding. A sheet then asks what the 
   with nothing drawn in it is a door or a window.
 
 The preview shows the drawing with the walls found filled, windows blue and doors red, with notes
-on what was read and what was assumed. **Preview building** raises it and opens the same review
+on what was read and what was assumed. **Preview Building** raises it and opens the same review
 as an IFC building ([structures from IFC](structural-editing.md#structures-from-ifc)): keep it as
 rigid obstacles or turn on **Deformable shells and beams**. **Back to the plan…** returns to the
 sheet.

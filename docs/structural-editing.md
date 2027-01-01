@@ -21,7 +21,7 @@ or resolved-cell overlap stops the run. See [shared air mechanics](multiple-obje
 
 Deformable imports can be edited by their named source parts in **Edit layout → Deformable
 structure**. Selecting a part highlights the bounds of its surviving sampled regions.
-**Frame selected part** brings it into view. The selected part's regions appear below its
+**Frame Selected Part** brings it into view. The selected part's regions appear below its
 controls; **Show all sampled regions** reveals the rest of the body.
 
 ## Materials and refinement
@@ -54,7 +54,7 @@ before using them. Existing explicit reinforcement layers are preserved when oth
 rebuild the generated reinforcement. Detached geometry, openings, supports, reinforcement
 and material choices survive save/reopen and changes to the air grid.
 
-**Cut opening** places an opening at the selected part or region, extending through its
+**Cut Opening** places an opening at the selected part or region, extending through its
 smallest bounding dimension. Select the opening to adjust its corner and size. With nothing
 structural selected, **Add Opening** targets the first structural region. Openings subtract
 from the whole body, so an opening can affect another region if its bounds overlap it.
@@ -69,7 +69,7 @@ from the whole body, so an opening can affect another region if its bounds overl
 
 For linked imports the generated base support follows the base connection, including an elevated imported base. It no longer silently clamps a finite connection. These source-managed choices survive resampling without detaching the geometry.
 
-**Add base support** places a strip at the bottom of the selected part or region. The general **Add Support** button uses the body bounds when nothing structural is selected. Select a support to edit its corner, size and **Support connection**, or remove it. Each support has its own law; region edits and independent support laws detach imported geometry when it can no longer regenerate safely. Changing ground restraint after detachment leaves these supports alone.
+**Add Base Support** places a strip at the bottom of the selected part or region. The general **Add Support** button uses the body bounds when nothing structural is selected. Select a support to edit its corner, size and **Support connection**, or remove it. Each support has its own law; region edits and independent support laws detach imported geometry when it can no longer regenerate safely. Changing ground restraint after detachment leaves these supports alone.
 
 Finite support connections are **horizontal bearings** unless **Joint faces**, shown for a support's connection, turns them over the body or against one of its faces across x or y, or sets them **At an angle**: the support's angle from straight below the body (90° beside it, 180° over it) and its bearing in plan from +x (see [joints facing other ways](structural-model.md#base-connections)). A joint at an angle ties the staircase of faces that stands for it, each over its area projected on the joint, and saves the scene as encoding version 7. **Ties two parts across a gap** makes the support's joint tie the body to another of its parts, both moving, instead of to fixed ground (a beam seated on a corbel, a panel against its frame; see [joints between parts](structural-model.md#base-connections)); leave a gap of at least one element between the parts and span it with the region. It is for solid elements, cannot stand on a footing, and also saves as version 7. They act over tributary area on exposed faces of solid elements facing that way, or on points of shell and beam faces facing that way inside the region: through the thickness at free edges of walls and slabs, at the corners of a wall's or slab's face (a slab's soffit on a bearing), over a beam's free end or across its sides (a beam seated on a corbel). A turned joint saves the scene as encoding version 5, as a footing does. Use a thin horizontal strip around the intended bearing. The law carries compression, limited tension and Mohr–Coulomb shear, with opening/sliding damage and bearing/friction after separation, as the existing ground connection does. Shell and beam footprint points account for rotation and rocking.
 

@@ -140,7 +140,7 @@ struct ModelImportView: View {
                                 structural: structural))
                     }.disabled(!canApply)
                 }
-                Button("Export import report…") { exporting = true }.disabled(!isPreviewCurrent)
+                Button("Export Import Report…") { exporting = true }.disabled(!isPreviewCurrent)
             }
             HStack(alignment: .top, spacing: 16) {
                 ScrollView {
@@ -172,8 +172,7 @@ struct ModelImportView: View {
                                         IFCStructureReportView(
                                             report: structureReport, untied: $structural.untied)
                                     } else if let structureError {
-                                        Label(structureError, systemImage: "exclamationmark.triangle")
-                                            .font(.caption).foregroundStyle(.red)
+                                        ErrorNote(structureError, font: .caption)
                                     } else {
                                         ProgressView().controlSize(.small)
                                     }
@@ -198,7 +197,7 @@ struct ModelImportView: View {
                         Picker("Grid", selection: $resolution) {
                             ForEach(Resolution.allCases) { Text($0.title).tag($0) }
                         }.frame(maxWidth: 240)
-                        Button(study.isRunning ? "Stop comparison" : "Compare grids") {
+                        Button(study.isRunning ? "Stop Comparison" : "Compare Grids") {
                             if study.isRunning {
                                 study.cancel()
                             } else if let mesh = previewModel.transformedMesh, let preview, isPreviewCurrent {
@@ -219,10 +218,9 @@ struct ModelImportView: View {
                         ).font(.caption)
                     }
                     if let message = error ?? previewModel.error {
-                        Label(message, systemImage: "exclamationmark.triangle").font(.caption)
-                            .foregroundStyle(.red)
+                        ErrorNote(message, font: .caption)
                         if previewModel.error != nil {
-                            Button("Retry preview") { schedulePreview(immediately: true) }
+                            Button("Retry Preview") { schedulePreview(immediately: true) }
                         }
                     }
                     if let preview, let transformedMesh = previewModel.transformedMesh {
@@ -252,7 +250,7 @@ struct ModelImportView: View {
                         ContentUnavailableView(
                             "Preview unavailable", systemImage: "cube.transparent",
                             description: Text(
-                                "Check source units and placement. Use Expand domain to fit if the model lies outside the domain."
+                                "Check source units and placement. Use Expand Domain to Fit if the model lies outside the domain."
                             )
                         )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -260,7 +258,7 @@ struct ModelImportView: View {
                 }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             Divider()
-            if let blocker { Text(blocker).font(.caption).foregroundStyle(.red) }
+            if let blocker { ErrorNote(blocker, font: .caption) }
             HStack {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Toggle("I reviewed the geometry and placement warnings", isOn: $acknowledged).disabled(
@@ -374,8 +372,8 @@ struct ModelImportView: View {
             }
             if longest < h * 2 || longest > max(domainSize.x, max(domainSize.y, domainSize.z)) * 4 {
                 HStack {
-                    Button("Try metres") { scale = 1 }
-                    Button("Try millimetres") { scale = 0.001 }
+                    Button("Try Metres") { scale = 1 }
+                    Button("Try Millimetres") { scale = 0.001 }
                 }.controlSize(.small)
                 Text("Unit corrections are your choice; they are never applied automatically.").font(.caption)
             }
@@ -391,15 +389,15 @@ struct ModelImportView: View {
         Text("The lowest corner is placed here; simulation Z points upward.").font(.caption)
         HStack {
             Button("Centre") { place(.center) }
-            Button("On ground") { place(.ground) }
+            Button("On Ground") { place(.ground) }
         }.controlSize(.small)
-        Button("Expand domain to fit") { place(.expand) }.controlSize(.small)
+        Button("Expand Domain to Fit") { place(.expand) }.controlSize(.small)
         Text(
             "Domain: \(domainSize.x, format: .number.precision(.fractionLength(0...3))) × \(domainSize.y, format: .number.precision(.fractionLength(0...3))) × \(domainSize.z, format: .number.precision(.fractionLength(0...3))) m"
         ).font(.caption)
         if domainSize != model.settings.scenario.domainSize {
             Text("Expansion is staged until \(applyTitle).").font(.caption).foregroundStyle(.orange)
-            Button("Undo expansion") { domainSize = model.settings.scenario.domainSize }
+            Button("Undo Expansion") { domainSize = model.settings.scenario.domainSize }
         }
     }
     /// What the structure's conversion depends on.
@@ -508,7 +506,7 @@ struct ModelImportView: View {
             ForEach(profiles.profiles) { Text($0.name).tag(Optional($0.id)) }
         }
         HStack {
-            Button("Load profile") { loadProfile() }.disabled(selectedProfile == nil)
+            Button("Load Profile") { loadProfile() }.disabled(selectedProfile == nil)
             Button("Delete") {
                 if let selectedProfile {
                     profiles.remove(id: selectedProfile)
@@ -517,7 +515,7 @@ struct ModelImportView: View {
             }.disabled(selectedProfile == nil)
         }.controlSize(.small)
         TextField("Profile name", text: $profileName)
-        Button("Save / update profile") { saveProfile() }.disabled(
+        Button("Save / Update Profile") { saveProfile() }.disabled(
             profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         Text(
             "Saves units, up axis, behavior, support choice, default material and overrides matched by part name. Placement and grid stay specific to this session."

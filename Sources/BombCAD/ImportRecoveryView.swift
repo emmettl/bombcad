@@ -62,15 +62,15 @@
                             Text(
                                 "Stitch open edges, remove duplicate faces, or Boolean-union intersecting solids in your CAD tool. Preserve intentional cavities. Re-export as a watertight triangulated OBJ or STL."
                             ).font(.callout)
-                            Button("Choose repaired file…") { choosing = true }
-                            Button("Export repair report…") { exporting = true }
-                            if let exportError { Text(exportError).foregroundStyle(.red) }
+                            Button("Choose Repaired File…") { choosing = true }
+                            Button("Export Repair Report…") { exporting = true }
+                            if let exportError { ErrorNote(exportError) }
                         }
                     }.frame(width: 320)
                     VStack(alignment: .leading) {
                         HStack {
-                            Button("Show whole model") { focus = false }
-                            Button("Focus defect") { focus = true }
+                            Button("Show Whole Model") { focus = false }
+                            Button("Focus Defect") { focus = true }
                         }.controlSize(.small)
                         RecoverySceneView(
                             triangles: inspection.triangles,

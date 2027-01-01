@@ -63,15 +63,15 @@ struct ParameterSweepView: View {
                         isOn: $sweepUsesRemote)
                 }
             }.disabled(model.sweep.isActive)
-            if let error { Text(error).foregroundStyle(.red).font(.callout) }
+            if let error { ErrorNote(error) }
             if !model.sweep.message.isEmpty {
                 Text(model.sweep.message).font(.callout)
             }
             if model.sweep.isActive {
                 ProgressView(value: Double(model.sweep.completed), total: Double(max(1, model.sweep.total)))
-                Button("Cancel sweep") { model.sweep.cancel() }
+                Button("Cancel Sweep") { model.sweep.cancel() }
             } else {
-                Button("Start sweep") {
+                Button("Start Sweep") {
                     do {
                         let parameter: ParameterSweepPlan.Parameter
                         if variesGrid {
@@ -94,7 +94,7 @@ struct ParameterSweepView: View {
                 if !model.experimentIsReady {
                     Text("Reset the simulation before starting a sweep.").font(.caption).foregroundStyle(
                         .secondary)
-                    Button("Reset to start") { model.reset() }
+                    Button("Reset to Start") { model.reset() }
                 }
             }
             Text(

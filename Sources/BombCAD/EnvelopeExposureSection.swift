@@ -49,7 +49,7 @@ struct EnvelopeExposureSection: View {
                         Text("\(result.invalidFaceCount) changed faces are excluded from these results.")
                             .foregroundStyle(.orange).font(.caption)
                     }
-                    Button("Export surface records…") {
+                    Button("Export Surface Records…") {
                         do { export = EnvelopeResultsDocument(data: try model.envelopeResultsData()) } catch {
                             exportError = error.localizedDescription
                         }
@@ -79,7 +79,7 @@ struct EnvelopeExposureSection: View {
                 if case .failure(let error) = result { exportError = error.localizedDescription }
             }
             .alert(
-                "Surface export failed",
+                "The surface records could not be exported",
                 isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })
             ) {
                 Button("OK") { exportError = nil }

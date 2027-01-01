@@ -103,7 +103,7 @@ final class RenderExport {
 
         var body: some View {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Export for Rendering").font(.headline)
+                Text("Export for rendering").font(.title2)
                 Text(
                     "Runs this project again in the background and writes a USD scene, with the air as OpenVDB volumes beside it, for rendering in Blender or another renderer."
                 )

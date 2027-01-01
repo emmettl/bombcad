@@ -97,7 +97,7 @@ struct SidebarView: View {
                                     "Sampled at \(imported.preview.cellSize, format:.number) m. Compare finer grids to assess accuracy."
                                 ).font(.caption)
                             }
-                            Button("Inspect source and warnings…") { model.inspectImport(id: imported.id) }
+                            Button("Inspect Source and Warnings…") { model.inspectImport(id: imported.id) }
                             if imported.isAttached && imported.behavior == .rigid {
                                 ImportEnvelopeButton(
                                     model: model, ids: [imported.id], title: "Use as Exposure-only Envelope")
@@ -510,7 +510,7 @@ struct SidebarView: View {
                         }
                         Text("Elsewhere the results are the coarse cells'.")
                             .font(.caption).foregroundStyle(.secondary)
-                        Button("Refine everywhere") { model.settings.refineToward = [] }
+                        Button("Refine Everywhere") { model.settings.refineToward = [] }
                     }
                     .padding(.leading, 20)
                     .help(

@@ -164,7 +164,11 @@ struct AccessibilityTreeTests {
 
         let temporary = try TemporaryDefaults()
         defer { temporary.remove() }
-        _ = await expectNamed("Settings", width: 480, AppSettingsView().defaultAppStorage(temporary.defaults))
+        for pane in AppSettingsView.Pane.allCases {
+            _ = await expectNamed(
+                "Settings, \(pane.rawValue)", width: 500,
+                AppSettingsView(pane: pane).defaultAppStorage(temporary.defaults))
+        }
         let district = try NewDistrictTests().model()
         await district.lay()
         _ = await expectNamed("New District", width: 620, NewDistrictView(model: district))

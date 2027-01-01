@@ -34,8 +34,7 @@ struct ChargeInferenceView: View {
                 inputs(inference)
                 runControls
                 if let error = inference.error {
-                    Text(error).foregroundStyle(.red).font(.callout).fixedSize(
-                        horizontal: false, vertical: true)
+                    ErrorNote(error)
                 }
                 if let result = inference.result {
                     Divider()

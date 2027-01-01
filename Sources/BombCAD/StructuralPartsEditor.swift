@@ -65,7 +65,7 @@ struct StructuralPartsEditor: View {
                 )
                 .font(.caption).foregroundStyle(.orange)
             } else {
-                Button("Frame selected part") {
+                Button("Frame Selected Part") {
                     if let bounds = model.highlightedBox { model.camera = .framing(bounds) }
                 }
                 let specs = selected.regions.map { body.reinforcement(of: $0) }
@@ -82,8 +82,8 @@ struct StructuralPartsEditor: View {
                 )
                 .font(.caption).foregroundStyle(.secondary)
                 HStack {
-                    Button("Cut opening") { model.addOpening() }
-                    Button("Add base support") { model.addSupport() }
+                    Button("Cut Opening") { model.addOpening() }
+                    Button("Add Base Support") { model.addSupport() }
                 }
             }
         }

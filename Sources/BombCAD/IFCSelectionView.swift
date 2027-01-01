@@ -57,9 +57,9 @@ struct IFCImportFlow: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Choose IFC elements").font(.title2)
                     if preparing { ProgressView("Reading retained IFC inventory…") }
-                    if let error { Text(error).foregroundStyle(.red) }
+                    if let error { ErrorNote(error) }
                     HStack {
-                        Button("Back to preview") { mesh = previousMesh }
+                        Button("Back to Preview") { mesh = previousMesh }
                         if !preparing { Button("Retry") { retryID = UUID() } }
                     }
                 }.padding(24).frame(width: 900, height: 500)
@@ -159,16 +159,16 @@ struct IFCSelectionView: View {
                 }
                 TextField("Find an element, type, storey or GlobalId", text: $search)
                 HStack {
-                    Button("Include matching") { included.formUnion(filtered.filter(\.supported).map(\.id)) }
+                    Button("Include Matching") { included.formUnion(filtered.filter(\.supported).map(\.id)) }
                         .disabled(!filtered.contains(where: \.supported))
-                    Button("Exclude matching") { included.subtract(filtered.map(\.id)) }
-                    Button("Include all supported") { included = prepared.defaultIDs }
-                    Button("Clear all") { included = [] }
+                    Button("Exclude Matching") { included.subtract(filtered.map(\.id)) }
+                    Button("Include All Supported") { included = prepared.defaultIDs }
+                    Button("Clear All") { included = [] }
                     Spacer()
                     Text("\(included.count) chosen · \(filtered.count) shown").font(.caption)
                 }.controlSize(.small)
                 Text(
-                    "Filters only change this list. Use Include matching or Exclude matching to change the import."
+                    "Filters only change this list. Use Include Matching or Exclude Matching to change the import."
                 ).font(.caption).foregroundStyle(.secondary)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
@@ -202,12 +202,12 @@ struct IFCSelectionView: View {
                 Text(
                     "Inventory follows the IFC decomposition tree. Uncontained products may be absent; compare with the source CAD model. Choose up to 1,024 supported elements. Choices and the original IFC file are saved with the project. Changing the subset preserves the building’s position. Newly included geometry outside the domain remains blocked until you adjust placement or the domain."
                 ).font(.caption).foregroundStyle(.secondary)
-                if let error { Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled) }
+                if let error { ErrorNote(error, font: .caption) }
                 if let failures {
                     HStack {
                         Text("\(failures.failures.count) invalid element meshes").font(.headline)
                         Spacer()
-                        Button("Export geometry review…") { exportingReview = true }
+                        Button("Export Geometry Review…") { exportingReview = true }
                     }
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 8) {
@@ -233,9 +233,9 @@ struct IFCSelectionView: View {
                         }
                     }.frame(height: 140)
                     HStack {
-                        Button("Select all failures") { reviewedFailures = Set(failures.failures.map(\.id)) }
-                        Button("Clear review selection") { reviewedFailures = [] }
-                        Button("Exclude \(activeReviewed.count) reviewed elements and retry") {
+                        Button("Select All Failures") { reviewedFailures = Set(failures.failures.map(\.id)) }
+                        Button("Clear Review Selection") { reviewedFailures = [] }
+                        Button("Exclude \(activeReviewed.count) Reviewed Elements and Retry") {
                             included.subtract(activeReviewed)
                             convert()
                         }.disabled(activeReviewed.isEmpty || included.subtracting(activeReviewed).isEmpty)
@@ -247,11 +247,11 @@ struct IFCSelectionView: View {
                 if busy { ProgressView("Converting chosen elements…") }
             }.disabled(busy)
             HStack {
-                Button(busy ? "Cancel conversion" : "Cancel") {
+                Button(busy ? "Cancel Conversion" : "Cancel") {
                     if busy { conversion?.cancel() } else { cancel() }
                 }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Preview chosen elements") { convert() }
+                Button("Preview Chosen Elements") { convert() }
                     .disabled(busy || included.isEmpty || included.count > 1024).keyboardShortcut(
                         .defaultAction)
             }

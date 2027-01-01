@@ -166,7 +166,7 @@ struct FloorPlanView: View {
                     }.frame(height: 130)
                 }
             }
-            if let error { Text(error).foregroundStyle(.red) }
+            if let error { ErrorNote(error) }
             HStack {
                 Text(
                     "Walls at an angle and curved walls are raised as shells turned in plan; their windows are left open."
@@ -174,7 +174,7 @@ struct FloorPlanView: View {
                 .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel", role: .cancel) { cancel() }.keyboardShortcut(.cancelAction)
-                Button("Preview building") { raise(plan) }
+                Button("Preview Building") { raise(plan) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(plan.walls.isEmpty)
             }

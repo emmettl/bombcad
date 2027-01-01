@@ -63,9 +63,14 @@ struct InterfaceSnapshotTests {
         #expect(ProjectDocument(model: model) == original)
 
         try withTemporaryDefaults { store in
-            try snapshot(
-                AppSettingsView().defaultAppStorage(store), size: CGSize(width: 480, height: 720),
-                appearance: appearance, to: folder.appending(path: "settings.png"))
+            // Each of Settings' tabs on its own: a hidden window draws a tab view's first tab only.
+            for pane in AppSettingsView.Pane.allCases {
+                let name = pane == .general ? "settings" : "settings-\(pane.id)"
+                try snapshot(
+                    AppSettingsView(pane: pane).defaultAppStorage(store),
+                    size: CGSize(width: 500, height: 600),
+                    appearance: appearance, to: folder.appending(path: "\(name).png"))
+            }
         }
     }
 

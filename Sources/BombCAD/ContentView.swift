@@ -14,7 +14,7 @@
         @State private var importLoader = ImportFileLoader()
         @State private var dropTargeted = false
         @State private var sourceInspectorVisible = false
-        @State private var fileError: String?
+        @State private var fileError: FileProblem?
         @State private var isExportingJSON = false
 
         var body: some View {
@@ -41,26 +41,28 @@
                         }
                         .overlay {
                             if dropTargeted {
-                                RoundedRectangle(cornerRadius: 12).stroke(.blue, lineWidth: 3)
+                                RoundedRectangle(cornerRadius: 12).stroke(.tint, lineWidth: 3)
                                     .overlay {
-                                        Text("Drop an OBJ, STL or IFC model, or a DXF or SVG plan").font(
-                                            .title2
+                                        Label(
+                                            "Drop an OBJ, STL or IFC model, or a DXF or SVG plan",
+                                            systemImage: "square.and.arrow.down"
                                         )
-                                        .padding().background(
-                                            .regularMaterial, in: .rect(cornerRadius: 8))
+                                        .font(.title2)
+                                        .viewportCard(padding: 16)
                                     }
                                     .padding(12).allowsHitTesting(false)
                             }
                         }
                         .overlay(alignment: .top) {
                             if importLoader.isLoading {
-                                HStack {
+                                HStack(spacing: 10) {
                                     ProgressView().controlSize(.small)
                                     Text("Reading and checking \(importLoader.filename)…")
-                                    Button("Cancel checking") { importLoader.cancel() }.keyboardShortcut(
+                                    Button("Cancel") { importLoader.cancel() }.keyboardShortcut(
                                         .cancelAction)
-                                }.padding(12).background(.regularMaterial, in: .rect(cornerRadius: 8))
-                                    .padding(12)
+                                }
+                                .viewportCard()
+                                .padding(12)
                             }
                         }
                         .overlay(alignment: .topLeading) { StatusOverlay(model: model).padding(12) }
@@ -85,11 +87,19 @@
                         }
                         .overlay(alignment: .bottom) {
                             if let message = model.errorMessage {
-                                Text(message)
-                                    .padding(10)
-                                    .background(.red.opacity(0.85), in: .rect(cornerRadius: 8))
-                                    .foregroundStyle(.white)
-                                    .padding(.bottom, 16)
+                                Label {
+                                    Text(message).textSelection(.enabled)
+                                } icon: {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                }
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: 560)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 9)
+                                .background(.red.opacity(0.88), in: .rect(cornerRadius: 10))
+                                .foregroundStyle(.white)
+                                .padding(.bottom, 16)
+                                .accessibilityElement(children: .combine)
                             }
                         }
                     TimelineBar(model: model)
@@ -116,13 +126,15 @@
                         Button("Save As…") {
                             NSApp.sendAction(#selector(NSDocument.saveAs(_:)), to: nil, from: nil)
                         }
+                        Divider()
                         Button("Import Layout JSON…") { isImportingJSON = true }
+                        Button("Export Layout JSON…") { isExportingJSON = true }
+                        Divider()
                         Button("Export for Rendering…") { model.showsRenderExport = true }
                     } label: {
                         Label("More File Actions", systemImage: "ellipsis.circle")
                     }
-                    .help("Save As, import a layout JSON or export for rendering")
-                    Button("Export Layout JSON…", systemImage: "doc.text") { isExportingJSON = true }
+                    .help("Save As, import or export a layout JSON, or export for rendering")
                     Button(
                         importLoader.isLoading ? "Checking Model…" : "Import Model…", systemImage: "cube.box"
                     ) {
@@ -177,7 +189,7 @@
                     let imported = try ProjectDocument.read(from: url)
                     newDocument(ProjectFile(project: imported))
                 } catch {
-                    fileError = "Could not import the layout: \(error.localizedDescription)"
+                    fileError = FileProblem("The layout could not be imported", error)
                 }
             }
             .fileImporter(
@@ -191,7 +203,11 @@
                 guard case .success(let url) = result else { return }
                 importLoader.load(url)
             }
-            .onChange(of: importLoader.failureID) { if let error = importLoader.error { fileError = error } }
+            .onChange(of: importLoader.failureID) {
+                if let error = importLoader.error {
+                    fileError = FileProblem(title: "The model could not be opened", message: error)
+                }
+            }
             // File ▸ Import Model…
             .onChange(of: model.requestsModelImport) {
                 guard model.requestsModelImport else { return }
@@ -250,16 +266,17 @@
                 contentTypes: [.json], defaultFilename: model.settings.scenario.name
             ) { result in
                 if case .failure(let error) = result {
-                    fileError = "Could not export the layout: \(error.localizedDescription)"
+                    fileError = FileProblem("The layout could not be exported", error)
                 }
             }
             .alert(
-                "File error",
-                isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })
-            ) {
+                fileError?.title ?? "",
+                isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } }),
+                presenting: fileError
+            ) { _ in
                 Button("OK") { fileError = nil }
-            } message: {
-                Text(fileError ?? "")
+            } message: { problem in
+                Text(problem.message)
             }
         }
 
@@ -299,9 +316,8 @@
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(.regularMaterial, in: .rect(cornerRadius: 10))
+            .padding(.horizontal, 2)
+            .viewportCard()
             .accessibilityElement(children: .combine)
         }
 
@@ -342,8 +358,7 @@
                 .font(.caption2.monospacedDigit())
                 .frame(width: 220)
             }
-            .padding(10)
-            .background(.regularMaterial, in: .rect(cornerRadius: 10))
+            .viewportCard()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Colour scale: \(settings.mode.title) (\(settings.mode.unit))")
             .accessibilityValue(
@@ -396,8 +411,7 @@
                     .font(.caption2).foregroundStyle(.secondary).frame(width: 220, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(10)
-            .background(.regularMaterial, in: .rect(cornerRadius: 10))
+            .viewportCard()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Colour key: ignition so far, illustrative")
             .accessibilityValue(
@@ -421,8 +435,7 @@
                 .font(.caption2.monospacedDigit())
                 .frame(width: 220)
             }
-            .padding(10)
-            .background(.regularMaterial, in: .rect(cornerRadius: 10))
+            .viewportCard()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Colour scale: \(quantity.title) so far (\(quantity.unit))")
             .accessibilityValue(
@@ -456,8 +469,7 @@
                 .font(.caption2)
                 .frame(width: 220)
             }
-            .padding(10)
-            .background(.regularMaterial, in: .rect(cornerRadius: 10))
+            .viewportCard()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Colour scale: structure damage")
             .accessibilityValue("From sound in light grey, through yellow and orange, to failing in dark red")
@@ -475,8 +487,8 @@
                             ? "Reset the simulation to select imported models."
                             : "Click an imported model to edit its source, placement and material."
                 )
-                .font(.caption).frame(maxWidth: 350, alignment: .leading).padding(8)
-                .background(.regularMaterial, in: .rect(cornerRadius: 6))
+                .font(.caption).frame(maxWidth: 350, alignment: .leading)
+                .viewportCard(padding: 8)
             }
         }
     }

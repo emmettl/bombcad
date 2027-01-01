@@ -54,7 +54,7 @@ struct ImportPartsView: View {
         .font(.caption)
         TextField("Find a part", text: $search)
         HStack {
-            Button("Select matching") {
+            Button("Select Matching") {
                 selectedIDs.formUnion(filtered.map(\.id))
                 focusedID = selectedIDs.sorted().first
             }.disabled(filtered.isEmpty)
@@ -156,18 +156,18 @@ struct ImportPartsView: View {
                     Text("Uses \(defaultMaterial.name).").font(.caption)
                 }
                 HStack {
-                    Button("Copy material") { copiedMaterial = assignments[selected.id] ?? defaultMaterial }
-                    Button("Use default") { assign(nil) }.disabled(!editable)
+                    Button("Copy Material") { copiedMaterial = assignments[selected.id] ?? defaultMaterial }
+                    Button("Use Default") { assign(nil) }.disabled(!editable)
                 }.controlSize(.small)
             }
         } else if selectedIDs.count > 1 && deformable {
             materialPicker("Bulk material", material: $bulkMaterial)
             DisclosureGroup("Advanced bulk properties") { MaterialEditor(material: $bulkMaterial) }
-            Button("Assign to \(selectedIDs.count) parts") { assign(bulkMaterial) }.disabled(!editable)
-            Button("Use default for selected parts") { assign(nil) }.disabled(!editable)
+            Button("Assign to \(selectedIDs.count) Parts") { assign(bulkMaterial) }.disabled(!editable)
+            Button("Use Default for Selected Parts") { assign(nil) }.disabled(!editable)
         }
         if deformable, let copiedMaterial, !selectedIDs.isEmpty {
-            Button("Paste \(copiedMaterial.name) to \(selectedIDs.count) parts") { assign(copiedMaterial) }
+            Button("Paste \(copiedMaterial.name) to \(selectedIDs.count) Parts") { assign(copiedMaterial) }
                 .disabled(!editable)
         }
         if deformable {

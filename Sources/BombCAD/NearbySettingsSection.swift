@@ -83,8 +83,7 @@
                     "Share this Mac’s GPU with Macs nearby",
                     isOn: Binding(get: { sharing.isSharing }, set: { sharing.set($0) }))
                 if let problem = sharing.problem {
-                    Text(problem).font(.caption).foregroundStyle(.red).fixedSize(
-                        horizontal: false, vertical: true)
+                    ErrorNote(problem, font: .caption)
                 }
             } header: {
                 Text("This Mac")

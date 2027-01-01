@@ -7,7 +7,7 @@ struct GaugeChartView: View {
     @Bindable var model: SimulationModel
     @State private var showsStructure = false
     @State private var export: ResultsDocument?
-    @State private var exportError: String?
+    @State private var exportError: FileProblem?
     @State private var isNamingRun = false
     @State private var runName = ""
 
@@ -42,21 +42,42 @@ struct GaugeChartView: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
-                HStack {
-                    Button("Keep Run…") { nameRun() }
+                // Four actions in two even columns, where they were four widths with one icon.
+                Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                    GridRow {
+                        Button {
+                            nameRun()
+                        } label: {
+                            Text("Keep Run…").frame(maxWidth: .infinity)
+                        }
                         .disabled(model.sweep.isActive || !model.canKeepRun)
                         .help("Keep a completed run with its inputs and full measurement histories (⌘K)")
-                    Button("Compare (\(model.savedRuns.count))…") { model.showsRunComparison = true }
+                        Button {
+                            model.showsRunComparison = true
+                        } label: {
+                            Text(model.savedRuns.isEmpty ? "Compare…" : "Compare (\(model.savedRuns.count))…")
+                                .frame(maxWidth: .infinity)
+                        }
                         .disabled(model.savedRuns.isEmpty)
-                        .help("Compare the kept runs (⇧⌘K)")
-                }.controlSize(.small)
-                HStack {
-                    ExportResultsButton(model: model, export: $export)
-                    Button("Sweep…") { model.showsParameterSweep = true }.controlSize(.small)
+                        .help(
+                            model.savedRuns.isEmpty
+                                ? "Keep a run first, then compare the kept runs (⇧⌘K)"
+                                : "Compare the kept runs (⇧⌘K)")
+                    }
+                    GridRow {
+                        ExportResultsButton(model: model, export: $export)
+                        Button {
+                            model.showsParameterSweep = true
+                        } label: {
+                            Text("Sweep…").frame(maxWidth: .infinity)
+                        }
+                        .help("Run the scene for several charge masses or grids in turn")
+                    }
                 }
+                .controlSize(.small)
                 if model.sweep.isActive {
                     Text(model.sweep.message).font(.caption).lineLimit(2)
-                    Button("Cancel sweep") { model.sweep.cancel() }.controlSize(.small)
+                    Button("Cancel Sweep") { model.sweep.cancel() }.controlSize(.small)
                 }
             }
             .frame(width: 230)
@@ -78,7 +99,9 @@ struct GaugeChartView: View {
         .alert("Keep completed run", isPresented: $isNamingRun) {
             TextField("Run name", text: $runName)
             Button("Keep") {
-                do { try model.keepRun(named: runName) } catch { exportError = error.localizedDescription }
+                do { try model.keepRun(named: runName) } catch {
+                    exportError = FileProblem("The run could not be kept", error)
+                }
             }
             .disabled(
                 runName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || runName.count > 120)
@@ -93,16 +116,17 @@ struct GaugeChartView: View {
             contentTypes: [.commaSeparatedText], defaultFilename: "BombCAD results"
         ) { result in
             if case .failure(let error) = result {
-                exportError = "Could not save the results: \(error.localizedDescription)"
+                exportError = FileProblem("The results could not be saved", error)
             }
         }
         .alert(
-            "Results error",
-            isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })
-        ) {
+            exportError?.title ?? "",
+            isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } }),
+            presenting: exportError
+        ) { _ in
             Button("OK") { exportError = nil }
-        } message: {
-            Text(exportError ?? "")
+        } message: { problem in
+            Text(problem.message)
         }
     }
 
@@ -124,10 +148,11 @@ private struct ExportResultsButton: View {
     @Binding var export: ResultsDocument?
 
     var body: some View {
-        Button("Export CSV…", systemImage: "square.and.arrow.up") {
+        Button {
             export = ResultsDocument(text: model.resultsCSV())
+        } label: {
+            Text("Export CSV…").frame(maxWidth: .infinity)
         }
-        .controlSize(.small)
         .disabled(model.stepCount == 0)
         .help("Save every gauge sample and the deflection history as a spreadsheet")
     }
@@ -248,6 +273,17 @@ private struct PressureChart: View {
         .chartLegend(.hidden)
         .chartForegroundStyleScale(domain: model.traces.map(\.name), range: GaugeChartView.palette)
         .chartOverlay { proxy in NowLine.overlay(model: model, proxy: proxy) }
+        .overlay {
+            // Before a run the plot was bare axes, which read as a chart that had failed to draw.
+            if model.traces.allSatisfy({ $0.points.isEmpty }) {
+                ChartPlaceholder(
+                    title: model.settings.scenario.gauges.isEmpty
+                        ? "No gauges in this scene" : "No samples yet",
+                    detail: model.settings.scenario.gauges.isEmpty
+                        ? "Add a gauge in Edit layout to plot its overpressure here."
+                        : "Run the simulation to plot the overpressure at each gauge.")
+            }
+        }
         // Drawn as one plot, which assistive apps cannot read: a summary, and the histories as an
         // audio graph.
         .accessibilityElement(children: .ignore)
@@ -282,6 +318,24 @@ private struct PressureChart: View {
         model.traces.flatMap { trace in
             trace.points.map { Point(gauge: trace.name, time: $0.time, overpressure: $0.overpressure) }
         }
+    }
+}
+
+/// What an empty plot says instead of showing bare axes: a title and what to do.
+private struct ChartPlaceholder: View {
+    let title: String
+    let detail: String
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: "chart.xyaxis.line").font(.title2).foregroundStyle(.tertiary)
+            Text(title).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+            Text(detail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.background.opacity(0.85), in: .rect(cornerRadius: 10))
+        .allowsHitTesting(false)
     }
 }
 

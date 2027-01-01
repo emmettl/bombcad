@@ -3,7 +3,7 @@
 Complete a stable simulation, then choose **Keep Run…** beside the chart. Give the result a
 unique name. **Compare** opens a view of retained runs, with up to four pressure or deflection
 traces overlaid. Choose a reference run to see absolute peak differences. Runs can be renamed
-(press Return in the name field), exported to CSV, removed and restored with **Undo last removal**.
+(press Return in the name field), exported to CSV, removed and restored with **Undo Last Removal**.
 Names are trimmed, must be nonempty and at most 120 characters, and must be unique without
 regard to case. A rejected rename shows its reason beside the field and leaves the draft
 available to correct; the saved run stays unchanged.
@@ -24,7 +24,7 @@ of 91. The results also changed slightly from one run to the next.
 
 ## Restore a baseline and run experiments
 
-**Use this run’s inputs** restores the selected run's geometry, materials and numerical settings
+**Use This Run’s Inputs** restores the selected run's geometry, materials and numerical settings
 at time zero, framing the restored scene. The saved-run collection and document identity stay
 intact. Restoration is one undo step; Undo/Redo now also restore grid, numerical options,
 structural element-size preference and duration alongside the scene. Camera and playback speed
@@ -43,7 +43,7 @@ values, duplicate result names and insufficient run slots are reported without o
 
 Successful cases are captured automatically using the normal saved-run codec. Completion,
 cancellation or failure restores the original editor inputs and playback speed at time zero;
-already completed results remain available for comparison. **Cancel sweep** or Reset (Command-R)
+already completed results remain available for comparison. **Cancel Sweep** or Reset (Command-R)
 stops the queue. Closing the configuration dialog leaves it running, with cancellation available
 beside the chart. Closing the document cancels its sweep; replacing/reverting the document prevents
 a cancelled task from restoring old inputs over the replacement.

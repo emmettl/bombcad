@@ -991,13 +991,13 @@
                     LabeledContent("Terrain", value: model.terrainName)
                     HStack {
                         Button(QuarryFaceModel.builtInName(model.scene)) { model.useBuiltIn() }
-                        Button("Open terrain…") { importing = true }
+                        Button("Open Terrain…") { importing = true }
                             .help("A GeoTIFF or ESRI ASCII grid; you choose the area of it on an overview")
                     }
                     HStack {
                         let projects = projectTerrains.entries
                         if projects.count == 1, let entry = projects.first {
-                            Button("Project's terrain") { model.useProjectTerrain(entry) }
+                            Button("Project's Terrain") { model.useProjectTerrain(entry) }
                                 .help("The terrain of \(entry.name), the project open in BombCAD")
                         } else if projects.count > 1 {
                             Menu("Project's terrain") {
@@ -1008,7 +1008,7 @@
                             .fixedSize()
                         }
                         if model.lastCropChoice != nil {
-                            Button("Choose area…") { model.chooseAreaAgain() }
+                            Button("Choose Area…") { model.chooseAreaAgain() }
                                 .help("Choose another area of \(model.lastCropChoice?.name ?? "the file")")
                         }
                     }
@@ -1138,7 +1138,7 @@
             }
             HStack {
                 // Firing again while an event is still simulated replaces it.
-                Button("Fire again") { model.fire() }
+                Button("Fire Again") { model.fire() }
                     .keyboardShortcut(.return, modifiers: [.command])
                     .disabled(model.incoming != nil)
                 if progress != nil {

@@ -30,7 +30,7 @@ the checks, `Sources/BlastModel/ShockReflectionTheory.swift`, `WedgeReflectionSt
   fine outline is checked cell for cell against the CPU's surface on both levels.
 - **Charges on or above it.** A charge is laid down in the fluid cells within its sphere and
   normalised over them, so a charge on a slope releases all its energy into the air, as on flat
-  ground. "Place the charge on the ground" in the app sets it on the surface.
+  ground. "Place the Charge on the Ground" in the app sets it on the surface.
 - **The mapped start on terrain.** A charge on the ground (within half a cell of it) is mirrored by
   the plane through it along the ground's slope there. The one-dimensional solution is spherical,
   so any plane through its centre mirrors it exactly, tilted or not. It is mapped out to where the

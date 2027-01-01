@@ -27,7 +27,7 @@
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         if let error = marking.error {
-                            Text(error).foregroundStyle(.red)
+                            ErrorNote(error)
                         }
                         Text(
                             "Click a building in the view to mark what was seen of it. Where the charge was, and how big, is read back from the marks as each is made."

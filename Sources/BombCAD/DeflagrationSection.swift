@@ -197,7 +197,7 @@ struct VentPanelSection: View {
             ForEach(panels.indices, id: \.self) { index in
                 panelRows(index, panels[index])
             }
-            Button("Add vent panel") { add() }
+            Button("Add Vent Panel") { add() }
                 .help(
                     "A panel filling an opening until the overpressure beside it reaches its release "
                         + "pressure, when it goes at once (it has no mass). Place it in a gap in a wall.")

@@ -50,8 +50,7 @@ struct BudgetPlannerView: View {
                         .accessibilityAddTraits(.updatesFrequently)
                 }
                 if let error = planner.error {
-                    Text(error).foregroundStyle(.red).font(.callout).fixedSize(
-                        horizontal: false, vertical: true)
+                    ErrorNote(error)
                 }
                 if let refereed = planner.refereed { finalists(planner, refereed) }
                 Text(

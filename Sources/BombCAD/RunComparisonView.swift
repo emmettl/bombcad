@@ -59,7 +59,7 @@ struct RunComparisonView: View {
                         }
                     }
                     if !removed.isEmpty {
-                        Button("Undo last removal") {
+                        Button("Undo Last Removal") {
                             if let run = removed.last {
                                 model.restoreRun(run)
                                 if model.savedRuns.contains(where: { $0.id == run.id }) {
@@ -448,7 +448,7 @@ private struct SavedRunRow: View {
             .font(.caption)
             Text("\(run.solverVersion) · \(run.appVersion)").font(.caption2).foregroundStyle(.secondary)
             if differs { Text("Inputs differ from the editor.").font(.caption).foregroundStyle(.secondary) }
-            Button("Use this run’s inputs", action: useInputs).disabled(!editable)
+            Button("Use This Run’s Inputs", action: useInputs).disabled(!editable)
                 .accessibilityLabel("Use the inputs of “\(run.name)”")
             HStack {
                 Button("Export CSV…", action: export)

@@ -235,7 +235,7 @@ struct EnvelopeDamageSection: View {
                             horizontal: false, vertical: true)
                     }
                     HStack {
-                        Button("Check on this Mac") { model.checkLearnedFieldOnThisMac() }
+                        Button("Check on This Mac") { model.checkLearnedFieldOnThisMac() }
                             .controlSize(.small)
                             .disabled(model.learnedCheckInFlight)
                             .help(
@@ -369,7 +369,7 @@ struct EnvelopeDamageSection: View {
                     }
                 }
                 if !model.envelopeDamage.isEmpty {
-                    Button("Export damage…") {
+                    Button("Export Damage…") {
                         do { export = EnvelopeResultsDocument(data: try model.envelopeDamageData()) } catch {
                             exportError = error.localizedDescription
                         }
@@ -391,7 +391,7 @@ struct EnvelopeDamageSection: View {
                 if case .failure(let error) = result { exportError = error.localizedDescription }
             }
             .alert(
-                "Damage export failed",
+                "The damage could not be exported",
                 isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })
             ) {
                 Button("OK") { exportError = nil }
@@ -898,7 +898,7 @@ struct WhatIfControls: View {
             if !whatIf.isEmpty {
                 Text("What if: \(whatIf.label). For the quick estimate only; the project is unchanged.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Button("Back to as built") { model.quickEstimateWhatIf = LiveResponse.WhatIf() }
+                Button("Back to As Built") { model.quickEstimateWhatIf = LiveResponse.WhatIf() }
                     .controlSize(.small)
             }
         }

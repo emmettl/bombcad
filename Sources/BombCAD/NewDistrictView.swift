@@ -804,7 +804,7 @@ extension SimulationModel {
                     Text("Lay the district out to see what its run costs.").foregroundStyle(.secondary)
                 }
                 if let message = model.message {
-                    Text(message).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    ErrorNote(message)
                 }
             }
         }

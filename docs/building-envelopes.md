@@ -96,7 +96,7 @@ sum integrates pressure impulse over every resolved interior/exterior face; it i
 resultant vector impulse. Readouts refresh alongside the chart, up to ten times a second.
 The GPU still records every fluid endpoint, so display cadence does not skip integrals.
 
-Pause a run to **Export surface records…** as JSON, with individual face locations, normals,
+Pause a run to **Export Surface Records…** as JSON, with individual face locations, normals,
 areas and pressure exposure. Exports are snapshots of the current finite observation window.
 Reset clears the live results. The viewport continues to show the existing pressure and
 impulse fields; the numerical surface inspector does not add a separate surface colour map.

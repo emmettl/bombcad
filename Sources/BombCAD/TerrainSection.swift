@@ -93,7 +93,7 @@ struct TerrainSection: View {
                     cropSliders(dem.grid)
                 }
                 LabeledContent("Charge above the ground", value: String(format: "%.2f m", chargeClearance))
-                Button("Place the charge on the ground") {
+                Button("Place the Charge on the Ground") {
                     model.settings.scenario.charge.position.z = scenario.groundHeight(
                         at: scenario.charge.position)
                 }
@@ -159,7 +159,7 @@ struct TerrainSection: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
-            Button("Import elevation grid…") { isImporting = true }
+            Button("Import Elevation Grid…") { isImporting = true }
                 .help(
                     "An ESRI ASCII grid (.asc) or a GeoTIFF (.tif) of elevations, cropped to the scene from its south-west corner."
                 )

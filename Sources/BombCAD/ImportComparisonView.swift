@@ -61,7 +61,7 @@
                     if placement != nil { Toggle("Context", isOn: $showContext) }
                     Toggle("Scale grid", isOn: $showReference)
                     Spacer()
-                    Button("Reset view") {
+                    Button("Reset View") {
                         selected = nil
                         resetRequest += 1
                     }.controlSize(.small)
@@ -122,7 +122,7 @@
                             HStack {
                                 Text("Affected geometry (approximate)").font(.subheadline.bold())
                                 Spacer()
-                                Button("Preview finer grid", action: refine).disabled(!canRefine)
+                                Button("Preview Finer Grid", action: refine).disabled(!canRefine)
                             }
                             recommendation
                             warningGroup(
@@ -173,7 +173,7 @@
                     Text(
                         "Smallest measured feature/gap: \(minimum, format: .number.precision(.fractionLength(0...4))) m. A \(h) m grid provides at least two cells across that measured dimension."
                     ).font(.caption)
-                    Button("Preview suggested \(h) m grid") { chooseGrid(h) }
+                    Button("Preview Suggested \(h) m Grid") { chooseGrid(h) }
                 } else {
                     Text(
                         "The smallest measured dimension is \(minimum, format: .number.precision(.fractionLength(0...4))) m; even the finest grid cannot give it two cells. Simplify/enlarge the feature or review the source before relying on it."
@@ -206,7 +206,7 @@
                             }
                         }
                         Spacer()
-                        Button("Use grid") { chooseGrid(row.cellSize) }.disabled(row.preview == nil)
+                        Button("Use Grid") { chooseGrid(row.cellSize) }.disabled(row.preview == nil)
                             .accessibilityLabel("Use \(row.cellSize) m grid")
                     }.font(.caption)
                     Text(memory.description + (memory.fits ? "" : " · exceeds budget")).font(.caption)
