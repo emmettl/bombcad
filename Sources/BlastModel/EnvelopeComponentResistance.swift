@@ -135,7 +135,9 @@ public enum EnvelopePanel {
     /// 3-340-02 Table 3-13's range for four supported edges. Plastic, the yield-line mechanism's
     /// (`mechanismLoadMass`), as UFC 3-340-02 Figure 3-44 charts it: 0.50 for a square panel, 0.57
     /// at b/a 2, the one-way strip's 2/3 only as the panel grows long without bound.
-    public static func loadMassFactors(_ edges: Edges, a: Double, b: Double) -> (elastic: Double, plastic: Double) {
+    public static func loadMassFactors(_ edges: Edges, a: Double, b: Double) -> (
+        elastic: Double, plastic: Double
+    ) {
         (edges == .fixed ? 0.64 : 0.68, mechanismLoadMass(a: a, b: b))
     }
 
@@ -146,7 +148,8 @@ public enum EnvelopePanel {
     /// edge, K_L = ∫φ / A = 1/2 − c/(3b) and K_M = ∫φ² / A = (b − c)/(3b), so
     /// K_LM = 2 (b − c) / (3b − 2c). The same with fixed or simply supported edges.
     public static func mechanismLoadMass(a: Double, b: Double) -> Double {
-        let short = min(a, b), long = max(a, b)
+        let short = min(a, b)
+        let long = max(a, b)
         let r = short / long
         let c = short / 2 * ((3 + r * r).squareRoot() - r)
         return 2 * (long - c) / (3 * long - 2 * c)
