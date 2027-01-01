@@ -156,6 +156,7 @@ The whole path has been run for real, with the `BombCAD-notary` profile, from 20
 | 0.8.0 (21) | `9651365d` | `8f6599b4-9d29-4b36-acb7-27ec3d29a691` | Published as v0.8.0           |
 | 0.9.0 (22) | `3e5bcff2` | `28eeda4b-c58a-4320-bc1c-fa643e04f344` | Published as v0.9.0           |
 | 0.10.0 (23) | `f1e31ba1` | `e41f52a9-d70b-420c-b221-a7975ec2b3e7` | Published as v0.10.0          |
+| 0.11.0 (24) | `923f36eb` | `be08a951-02ed-4b97-9188-53a534f7a889` | Published as v0.11.0          |
 
 For each, Apple accepted the submission, the ticket was stapled and validated, and Gatekeeper
 assessed the app as `Notarized Developer ID`. A fresh expansion of build 2's final ZIP matched
@@ -491,6 +492,25 @@ opened in the release app itself, and the hands-on test above was not done. It w
 the docs as tagged. The copy downloaded back matched the checksum, and its ticket, signature and
 Gatekeeper checks passed. The Homebrew tap's cask is 0.10.0, with the release's checksum, and
 `brew audit --cask --strict --online` and `brew style` passed.
+
+Build 24 (0.11.0), the first to need macOS 27, was prepared on 2026-12-31 on the branch
+`release/0.11.0` (in the worktree `$BOMBCAD_DATA/release-0.11.0`), with its notes assembled from
+eight fragments and landed with the version by `make ship` (`923f36eb`). It was made by an agent on
+the Studio at the user's word. `make release` stopped once in `make check` when the host build
+guard's size check met a temporary file that had gone; run again from `923f36eb`, it passed
+`make check` (512 app, 1141 model and 683 core GPU tests), the release smoke runs, and the app's
+own run and interface smoke from inside its bundle, at load averages of about 5 to 70. Apple
+accepted it (submission `be08a951-02ed-4b97-9188-53a534f7a889`). It was published on 2027-01-01
+with tag `v0.11.0` on `923f36eb`, as the latest release, its notes' links pointing at the docs as
+tagged, with a short summary above them. The user chose to publish without trying the app's own
+save dialog by hand, so that test was not done. A fresh expansion of the ZIP downloaded back
+(46,044,629 bytes) matched the checksum
+(`36598b262806dfe895685efbdb61b29aaad4f96c9db0160cdec829f996cd162a`), validated its stapled
+ticket, passed `codesign --verify --deep --strict`, was accepted by `spctl` as
+`Notarized Developer ID`, carries its licence, and is 0.11.0, build 24, needing macOS 27.0. The
+Homebrew tap's cask is 0.11.0, with the release's checksum, and now says `depends_on macos:
+:golden_gate` (Homebrew's name for macOS 27) in place of `:sequoia`; `brew audit --cask --strict
+--online` and `brew style` passed.
 
 The source is under the MIT licence (`LICENSE`). MIT asks for the notice to travel with every
 copy, so `make app` puts it in the app's resources and `release` refuses an app without it.
