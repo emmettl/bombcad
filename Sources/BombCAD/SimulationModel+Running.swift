@@ -43,13 +43,15 @@ extension SimulationModel {
             // The GPU still owns the solver's buffers; rebuild when the batch lands.
             rebuildPending = true
         } else {
-            rebuild()
+            rebuildInBackground()
         }
     }
 
-    /// Sets the air's charge model and refinement from the settings; takes effect when the
-    /// scenario is loaded.
-    private func configureAir(_ solver: BlastSolver) {
+    /// Sets the air's charge model and refinement from `settings`; takes effect when the scenario
+    /// is loaded. Off the main actor, as a background rebuild builds its solver there.
+    nonisolated static func configureAir(
+        _ solver: BlastSolver, settings: SimulationSettings, duration: Double, memory: Int
+    ) {
         ProjectRunSettings.configureAir(
             &solver.configuration, detailedCharge: settings.detailedCharge, sharpShocks: settings.sharpShocks,
             shockLevels: settings.shockLevels, gravity: settings.gravity,
@@ -64,14 +66,135 @@ extension SimulationModel {
             radiativeCooling: settings.radiativeCooling ? RadiativeCooling() : nil,
             refinementRegions: settings.sharpShocks && !settings.refineToward.isEmpty
                 ? settings.scenario.refinementCorridors(toward: settings.refineToward) : nil)
-        solver.configuration.fitRefinementMemory(solver.grid, memory: advisorMemory)
+        solver.configuration.fitRefinementMemory(solver.grid, memory: memory)
         // A mapped start begins no later than halfway through the run, so that the grid has the rest.
         solver.mappedStartLatest = duration / 2
     }
 
-    func rebuild(keepingRecentTimeline: Bool = false) {
-        isLoadingInputs = true
-        defer { isLoadingInputs = false }
+    /// What building a solver for the scene takes, read on the main actor so that the building
+    /// itself can be done off it (`SolverBuild.run`).
+    struct SolverBuild: @unchecked Sendable {
+        var device: MTLDevice
+        var commandQueue: MTLCommandQueue
+        var settings: SimulationSettings
+        var duration: Double
+        var memory: Int
+        var envelopeHistory: EnvelopeHistoryOptions?
+        var casingMass: Float
+        /// The solver to load the scene into again, when its grid is the scene's; nil for a new one.
+        /// While it is loaded nothing on the main actor may touch it.
+        var reused: BlastSolver?
+
+        /// The solver built, or why not, and what its envelopes' setup said.
+        struct Result: @unchecked Sendable {
+            var solver: BlastSolver?
+            var error: String?
+            var envelopeExposure: [EnvelopeExposureSummary] = []
+            var envelopeExposureStatus = ""
+            var envelopeVentingStatus = ""
+        }
+
+        /// Builds the solver, or loads the scene into the reused one: the work of a rebuild that
+        /// takes seconds to minutes (the one-dimensional start of the blast is solved here), and
+        /// needs nothing of the model's.
+        func run() -> Result {
+            let scenario = settings.scenario
+            let grid = scenario.grid(cellSize: settings.resolution.cellSize)
+            var result = Result()
+            do {
+                let solver: BlastSolver
+                if let reused, reused.grid == grid {
+                    SimulationModel.configureAir(
+                        reused, settings: settings, duration: duration, memory: memory)
+                    try reused.load(scenario)
+                    solver = reused
+                } else {
+                    // State (two copies), peak, impulse, mask and the visualisation volume, and with
+                    // afterburning two copies of the fuel and oxygen; the structure's mesh is small by
+                    // comparison.
+                    let refined = settings.sharpShocks
+                    let required =
+                        grid.cellCount * (settings.detailedCharge ? 73 : 57)
+                        + grid.cellCount * (scenario.deflagration == nil ? 0 : 20)
+                        + (refined ? SolverConfiguration().refinementStartMemory ?? 0 : 0)
+                    // The view's volume texture holds at most 2,048 cells along a side.
+                    guard max(grid.nx, grid.ny, grid.nz) <= 2048 else {
+                        throw BlastError.allocationFailed(
+                            "\(max(grid.nx, grid.ny, grid.nz)) cells along a side, more than the view's 2,048; "
+                                + "choose a coarser grid")
+                    }
+                    guard UInt64(required) < device.recommendedMaxWorkingSetSize / 10 * 7 else {
+                        throw BlastError.allocationFailed(
+                            "\(grid.cellCount / 1_000_000) million cells; try a coarser resolution")
+                    }
+                    // In a pool of its own: what building a solver autoreleases keeps it alive until a
+                    // pool drains, and a headless worker's runs, one after another, kept every one's
+                    // memory (`SolverMemoryTests`).
+                    solver = try autoreleasepool { () throws -> BlastSolver in
+                        let created = try BlastSolver(
+                            device: device, commandQueue: commandQueue, scenario: scenario,
+                            cellSize: settings.resolution.cellSize)
+                        // Always: even with both options off the air takes the far-field faces (and
+                        // gravity) from the settings, not the bare core's.
+                        SimulationModel.configureAir(
+                            created, settings: settings, duration: duration, memory: memory)
+                        try created.load(scenario)
+                        return created
+                    }
+                }
+                // The blast's injury at a standing person's height, from the run's own peaks
+                // (`InjuryField`): probes that leave the air as it is.
+                if solver.stepCount == 0 {
+                    try? solver.configureExposurePlane(
+                        heightM: SimulationModel.standingHeight, arrivalThresholdPa: 1_000)
+                }
+                if !scenario.envelopeObjects.isEmpty {
+                    // Envelopes are stationary whatever else moves: a structure beside them never
+                    // takes the air at their faces, and its debris passes them by (one way).
+                    do {
+                        try solver.configureEnvelopeExposure(objects: scenario.envelopeObjects)
+                        // The components' histories feed their one-way damage, so the app keeps them
+                        // for every run of envelopes; headless runs only when asked.
+                        if let envelopeHistory {
+                            try solver.configureEnvelopeComponents(
+                                objects: scenario.envelopeObjects, options: envelopeHistory)
+                            if settings.ventsGlazing && scenario.hasEnvelopePanes {
+                                do {
+                                    try solver.configureEnvelopeVenting(objects: scenario.envelopeObjects) {
+                                        scenario.envelopeConstruction(for: $0)
+                                    }
+                                    // Close-in charges breach concrete by UFC 3-340-02's curves; the
+                                    // main charge's casing, if it is cased, from its fragments.
+                                    var main = scenario.charge
+                                    main.delay = nil
+                                    try solver.setEnvelopeCloseIn(
+                                        charges: [(main, casingMass)]
+                                            + (scenario.additionalCharges ?? []).map { ($0, 0) },
+                                        constructions: { scenario.envelopeConstruction(for: $0) })
+                                } catch {
+                                    result.envelopeVentingStatus =
+                                        "Glazing not vented (\(error.localizedDescription)): the inside is the one-way fill's."
+                                }
+                            }
+                        }
+                        result.envelopeExposure = solver.envelopeExposureSummaries() ?? []
+                    } catch {
+                        result.envelopeExposureStatus =
+                            "Surface results unavailable: \(error.localizedDescription)"
+                    }
+                }
+                result.solver = solver
+            } catch {
+                result.error = "\(error)"
+            }
+            return result
+        }
+    }
+
+    /// Clears the last run's results and companions for a rebuild, and says what building the new
+    /// solver takes; nil when there is nothing to build (imports still to sample, or no Metal).
+    private func prepareRebuild(keepingRecentTimeline: Bool) -> SolverBuild? {
+        rebuildGeneration &+= 1
         discardTimeline(keepingRecent: keepingRecentTimeline)
         continuedFrom = nil
         stopFragments()
@@ -101,100 +224,36 @@ extension SimulationModel {
         loadedRunSettings = nil
         isRunning = false
         rebuildPending = false
-        guard !importsNeedResampling else { return }
-        guard let device, let commandQueue, let renderer else { return }
+        guard !importsNeedResampling else { return nil }
+        guard let device, let commandQueue, renderer != nil else { return nil }
+        let grid = settings.scenario.grid(cellSize: settings.resolution.cellSize)
+        let reused = solver.flatMap { $0.grid == grid ? $0 : nil }
+        if reused == nil { solver = nil }
+        return SolverBuild(
+            device: device, commandQueue: commandQueue, settings: settings, duration: duration,
+            memory: advisorMemory,
+            envelopeHistory: envelopeHistoryOptions
+                ?? (envelopeHistoriesByDefault
+                    ? Self.defaultEnvelopeHistory(duration: duration, memory: advisorMemory) : nil),
+            casingMass: fragmentSpec?.casingMass ?? 0, reused: reused)
+    }
 
-        let scenario = settings.scenario
-        let grid = scenario.grid(cellSize: settings.resolution.cellSize)
-        do {
-            if let solver, solver.grid == grid {
-                configureAir(solver)
-                try solver.load(scenario)
-            } else {
-                solver = nil
-                // State (two copies), peak, impulse, mask and the visualisation volume, and with
-                // afterburning two copies of the fuel and oxygen; the structure's mesh is small by
-                // comparison.
-                let refined = settings.sharpShocks
-                let required =
-                    grid.cellCount * (settings.detailedCharge ? 73 : 57)
-                    + grid.cellCount * (scenario.deflagration == nil ? 0 : 20)
-                    + (refined ? SolverConfiguration().refinementStartMemory ?? 0 : 0)
-                // The view's volume texture holds at most 2,048 cells along a side.
-                guard max(grid.nx, grid.ny, grid.nz) <= 2048 else {
-                    throw BlastError.allocationFailed(
-                        "\(max(grid.nx, grid.ny, grid.nz)) cells along a side, more than the view's 2,048; "
-                            + "choose a coarser grid")
-                }
-                guard UInt64(required) < device.recommendedMaxWorkingSetSize / 10 * 7 else {
-                    throw BlastError.allocationFailed(
-                        "\(grid.cellCount / 1_000_000) million cells; try a coarser resolution")
-                }
-                // In a pool of its own: what building a solver autoreleases keeps it alive until a
-                // pool drains, and a headless worker's runs, one after another, kept every one's
-                // memory (`SolverMemoryTests`).
-                let created = try autoreleasepool { () throws -> BlastSolver in
-                    let created = try BlastSolver(
-                        device: device, commandQueue: commandQueue, scenario: scenario,
-                        cellSize: settings.resolution.cellSize)
-                    // Always: even with both options off the air takes the far-field faces (and
-                    // gravity) from the settings, not the bare core's.
-                    configureAir(created)
-                    try created.load(scenario)
-                    return created
-                }
-                solver = created
-            }
-            // The blast's injury at a standing person's height, from the run's own peaks (`InjuryField`):
-            // probes that leave the air as it is.
-            if let solver, solver.stepCount == 0 {
-                injuryField = nil
-                try? solver.configureExposurePlane(heightM: Self.standingHeight, arrivalThresholdPa: 1_000)
-            }
-            if let solver, !scenario.envelopeObjects.isEmpty {
-                // Envelopes are stationary whatever else moves: a structure beside them never takes
-                // the air at their faces, and its debris passes them by (one way).
-                do {
-                    try solver.configureEnvelopeExposure(objects: scenario.envelopeObjects)
-                    // The components' histories feed their one-way damage, so the app keeps them for
-                    // every run of envelopes; headless runs only when asked.
-                    if let options = envelopeHistoryOptions
-                        ?? (envelopeHistoriesByDefault
-                            ? Self.defaultEnvelopeHistory(duration: duration, memory: advisorMemory) : nil)
-                    {
-                        try solver.configureEnvelopeComponents(
-                            objects: scenario.envelopeObjects, options: options)
-                        if settings.ventsGlazing && scenario.hasEnvelopePanes {
-                            do {
-                                try solver.configureEnvelopeVenting(objects: scenario.envelopeObjects) {
-                                    scenario.envelopeConstruction(for: $0)
-                                }
-                                // Close-in charges breach concrete by UFC 3-340-02's curves; the
-                                // main charge's casing, if it is cased, from its fragments.
-                                var main = scenario.charge
-                                main.delay = nil
-                                try solver.setEnvelopeCloseIn(
-                                    charges: [(main, fragmentSpec?.casingMass ?? 0)]
-                                        + (scenario.additionalCharges ?? []).map { ($0, 0) },
-                                    constructions: { scenario.envelopeConstruction(for: $0) })
-                            } catch {
-                                envelopeVentingStatus =
-                                    "Glazing not vented (\(error.localizedDescription)): the inside is the one-way fill's."
-                            }
-                        }
-                    }
-                    envelopeExposure = solver.envelopeExposureSummaries() ?? []
-                } catch {
-                    envelopeExposureStatus = "Surface results unavailable: \(error.localizedDescription)"
-                }
-            }
+    /// Takes the solver `build` made, with what its envelopes' setup said, as the model's.
+    private func applyRebuild(_ result: SolverBuild.Result, settings built: SimulationSettings) {
+        let renderer = self.renderer
+        let scenario = built.scenario
+        solver = result.solver
+        if let solver, solver.stepCount == 0 { injuryField = nil }
+        if let error = result.error {
+            errorMessage = error
+        } else {
             errorMessage = nil
-        } catch {
-            solver = nil
-            errorMessage = "\(error)"
+            envelopeExposure = result.envelopeExposure
+            envelopeExposureStatus = result.envelopeExposureStatus
+            envelopeVentingStatus = result.envelopeVentingStatus
         }
 
-        handledSettings = settings
+        handledSettings = built
         loadedRunSettings = solver == nil ? nil : ProjectRunSettings(model: self)
         self.scenario = scenario
         self.grid = solver?.grid
@@ -222,11 +281,55 @@ extension SimulationModel {
         blastGPUSeconds = 0
         batchSize = 4
         traces = scenario.gauges.enumerated().map { GaugeTrace(id: $0.offset, name: $0.element.name) }
-        if let solver {
+        if let solver, let renderer {
             renderer.setScene(scenario, solver: solver)
             remoteRun?.isShown = false
             applyFarFieldColours()
             sceneVersion += 1
+        }
+    }
+
+    /// Builds the solver for the scene here and now, on the main actor: for a run continued from a
+    /// saved state, or run again, which take it up at once. Editing and opening a project build it
+    /// off the main actor instead (`rebuildInBackground`).
+    func rebuild(keepingRecentTimeline: Bool = false) {
+        isLoadingInputs = true
+        defer { isLoadingInputs = false }
+        guard let build = prepareRebuild(keepingRecentTimeline: keepingRecentTimeline) else { return }
+        applyRebuild(build.run(), settings: build.settings)
+    }
+
+    /// Builds the solver for the scene off the main actor, and takes it up when it is built, so
+    /// that the app (and every other model in the tests) goes on meanwhile: the building took up
+    /// to a minute of the main actor in the tests at high load, and seconds in the app. Meanwhile
+    /// `isLoadingInputs` is set, `solver` is nil or not to be touched, and a run cannot begin, as
+    /// while any other input is loading; `inputsLoaded()` waits for it. A rebuild begun meanwhile
+    /// supersedes this one, whose solver is dropped.
+    func rebuildInBackground() {
+        guard let build = prepareRebuild(keepingRecentTimeline: false) else {
+            isLoadingInputs = false
+            return
+        }
+        isLoadingInputs = true
+        // Nothing here may touch a solver being loaded again: it is the build's until it is back.
+        if build.reused != nil { solver = nil }
+        let generation = rebuildGeneration
+        let previous = backgroundRebuild
+        backgroundRebuild = Task { [weak self] in
+            // One build at a time: a superseded one still holds its GPU memory until it ends.
+            await previous?.value
+            let result = await Task.detached(priority: .userInitiated) { build.run() }.value
+            guard let self, self.rebuildGeneration == generation else { return }
+            self.applyRebuild(result, settings: build.settings)
+            self.isLoadingInputs = false
+        }
+    }
+
+    /// Waits until the solver being built off the main actor, if any, is the model's.
+    func inputsLoaded() async {
+        while let task = backgroundRebuild {
+            await task.value
+            if backgroundRebuild == task { break }
         }
     }
 
@@ -380,7 +483,7 @@ extension SimulationModel {
             publishTraces()
         }
         if rebuildPending {
-            rebuild()
+            rebuildInBackground()
             return
         }
         if finished {

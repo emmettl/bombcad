@@ -403,6 +403,7 @@ struct SweepWorkerTests {
 
         // The same case here.
         let model = SimulationModel(document: document())
+        await model.inputsLoaded()
         try await sweep(model)
         let local = try #require(model.savedRuns.first { $0.scenario.charge.mass == 0.02 })
         #expect(run.gauges == local.gauges && run.stepCount == local.stepCount)
@@ -413,10 +414,12 @@ struct SweepWorkerTests {
     @Test("A shared sweep keeps every case, in order, the same as one run here alone")
     func sharedSweep() async throws {
         let alone = SimulationModel(document: document())
+        await alone.inputsLoaded()
         try await sweep(alone)
         #expect(alone.sweep.remoteCompleted == 0)
 
         let shared = SimulationModel(document: document())
+        await shared.inputsLoaded()
         let (worker, server) = localWorker()
         try await sweep(shared, workers: [{ worker }])
         #expect(shared.sweep.remoteCompleted == 1)
@@ -428,6 +431,7 @@ struct SweepWorkerTests {
 
         // Two workers as fast as this Mac: one case each, and the same results.
         let both = SimulationModel(document: document())
+        await both.inputsLoaded()
         let (first, firstServer) = localWorker(name: "worker A")
         let (second, secondServer) = localWorker(name: "worker B")
         try await sweep(both, workers: [{ first }, { second }])
@@ -443,11 +447,13 @@ struct SweepWorkerTests {
     @Test("Cases a worker fails, or that it cannot reach, run here instead")
     func failures() async throws {
         let failing = SimulationModel(document: document())
+        await failing.inputsLoaded()
         try await sweep(failing, workers: [{ failingWorker() }])
         #expect(failing.savedRuns.count == 3 && failing.sweep.remoteCompleted == 0)
         #expect(failing.sweep.message.contains("complete"))
 
         let unreachable = SimulationModel(document: document())
+        await unreachable.inputsLoaded()
         try await sweep(unreachable, workers: [{ throw ProjectFileError.invalid("Cannot reach it.") }])
         #expect(unreachable.savedRuns.count == 3 && unreachable.sweep.remoteCompleted == 0)
     }
@@ -455,11 +461,13 @@ struct SweepWorkerTests {
     @Test("A worker lost mid-case puts it back in the queue, for this Mac or another worker")
     func lostWorker() async throws {
         let alone = SimulationModel(document: document())
+        await alone.inputsLoaded()
         try await sweep(alone)
 
         // This Mac takes the first case, the lost worker the third and the good one the second;
         // the third then runs on whichever is free first.
         let model = SimulationModel(document: document())
+        await model.inputsLoaded()
         let (worker, server) = localWorker()
         try await sweep(model, workers: [{ droppingWorker() }, { worker }])
         #expect(model.sweep.message.contains("Sweep complete"))
@@ -473,6 +481,7 @@ struct SweepWorkerTests {
 
         // Workers that fail, drop or cannot be reached leave the sweep to this Mac.
         let unlucky = SimulationModel(document: document())
+        await unlucky.inputsLoaded()
         try await sweep(
             unlucky,
             workers: [
@@ -488,6 +497,7 @@ struct SweepWorkerTests {
     @Test("Cancelling a shared sweep stops every worker's case and lets each worker go")
     func cancel() async throws {
         let model = SimulationModel(document: document())
+        await model.inputsLoaded()
         let (first, firstServer) = localWorker(name: "worker A")
         let (second, secondServer) = localWorker(name: "worker B")
         model.sweep.remoteWorkers = [{ first }, { second }]
