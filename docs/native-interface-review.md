@@ -439,6 +439,56 @@ For the user, with VoiceOver on (⌘F5) and, for the Tab pass, Full Keyboard Acc
 9. **The toolbar:** "More File Actions" and the other buttons by name.
 10. **The rest of the list below** for the panels added since 0.6.0.
 
+## Interface polish (2 January 2027)
+
+A pass for consistency rather than for labels or layout faults, on main after 0.11.0 (`7c3bb632`).
+The offscreen helper captured the main window, the minimum window, Compare Runs, Export for
+Rendering, the sweep, Help, Settings, Infer Charge, Protective Design, the import and its repair
+sheet, and the Run and Edit sidebars, in light and dark, before and after (`swift test --filter
+'InterfaceSnapshotTests/(panels|editingPanels|constrainedPanels|chargeInference|protectivePlanner|remainingPanels)'`
+with `BOMBCAD_INTERFACE_REVIEW` set).
+
+Found and changed:
+
+- **Button capitals.** About seventy buttons were in sentence case ("Preview finer grid", "Cancel
+  sweep") beside others in title case ("Keep Run…", "Select This Building"). All now use title case,
+  as Apple's guidelines ask for Mac buttons; section headers and form labels keep sentence case. The
+  docs and Help name them as they now read; the review log above keeps the names of its day.
+- **Problems in place.** Errors in sheets and sections were plain red text in some panels, red with
+  a warning sign in others, some cut to one line. `ErrorNote` draws them all alike: a filled warning
+  sign, red, wrapped and selectable (twelve panels, fifteen places).
+- **The cards over the view** (time, legends, import progress, the selection hint) had corners of
+  6, 8, 10 and 12 points; they share one style, `viewportCard`. The import's progress card's button
+  is Cancel, not "Cancel checking". The drop target is drawn in the accent colour, not fixed blue,
+  with an icon. The error banner at the foot of the view has a warning sign, wraps at 560 points and
+  is selectable. It still has no close button: `errorMessage` also gates running, so hiding it
+  without clearing its cause would mislead.
+- **The chart before a run** was bare axes. It now says "No samples yet" and what to do, or "No
+  gauges in this scene" with where to add one. Keep Run, Compare, Export CSV and Sweep were four
+  widths with one icon among them; they are two even columns without icons, and Compare drops its
+  "(0)" when nothing is kept.
+- **Alerts about files** were titled "File error" and "Results error" with the failure and the reason
+  run together in the message. The title now says what failed ("The layout could not be imported",
+  "The model could not be opened", "The run could not be kept", "The results could not be saved") and
+  the message gives the reason. The damage and surface-record exports' alerts read the same way.
+- **The toolbar** held Export Layout JSON… on its own, without help, while Import Layout JSON… was in
+  More File Actions. Both are in that menu now, between dividers.
+- **Settings** was one form 720 points tall with Restore Defaults below the last section, so it
+  seemed to reset the Macs it sat under. It has three tabs, General, Replay and Other Macs, and
+  Restore Defaults sits in General under the defaults it restores. It no longer turns off Share
+  sweeps with these Macs, which is in another tab. The captures and `AccessibilityTreeTests` draw
+  each tab on its own.
+- **Export for Rendering's title** was a headline where the other sheets use a larger title; it
+  matches them.
+
+Not changed: the Domain row's "X 6 × Y 6 × Z 6 m", the Advisor's indented percentage field, and the
+Fit to the charge menu beside the Height for the far ground button, each busy but readable; and the
+dynamic button titles that carry a number ("Widen to the rule · 80 × 80 × 40 m").
+
+Limits: the captures exclude the window's toolbar and chrome, and show the Settings tabs without
+their tab bar. The on-screen pass, with the toolbar, the menus and the save and open panels, is
+recorded below when it has been done.
+
 ## Remaining checks
 
 For a person at a real screen:
