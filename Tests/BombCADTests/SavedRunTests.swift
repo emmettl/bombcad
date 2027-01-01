@@ -152,6 +152,7 @@ struct CompletedRunCaptureTests {
     @Test("Only explicit capture dirties a project; completed data survive reset, edits and reopening")
     func captureAndReopen() async throws {
         let session = ProjectSession(document: document())
+        await session.model.inputsLoaded()
         let model = session.model
         #expect(!model.canKeepRun)
         #expect(throws: ProjectFileError.self) { try model.keepRun(named: "Too early") }
@@ -181,6 +182,7 @@ struct CompletedRunCaptureTests {
         #expect(model.savedRuns[0].name == "First run")
         let restored = try ProjectDocument(archive: session.snapshot.makeArchive())
         let other = ProjectSession(document: restored)
+        await other.model.inputsLoaded()
         #expect(other.model.savedRuns == restored.savedRuns)
         #expect(!other.model.canKeepRun && other.model.time == 0)
         model.removeRun(id: run.id)
@@ -191,6 +193,7 @@ struct CompletedRunCaptureTests {
     @Test("A view showing whether a run can be kept learns when the run completes")
     func keepRunObserved() async throws {
         let model = SimulationModel(document: document(), playbackSpeed: .unlimited)
+        await model.inputsLoaded()
         model.run()
         // As the Keep Run button reads it while the run goes on.
         let changed = Changed()
@@ -211,6 +214,7 @@ struct CompletedRunCaptureTests {
     @Test("A changed run keeps distinct inputs and measurement data without replacing its reference")
     func twoRuns() async throws {
         let model = SimulationModel(document: document(), playbackSpeed: .unlimited)
+        await model.inputsLoaded()
         model.run()
         try await waitUntil { !model.isRunning }
         try model.keepRun(named: "Small charge")
@@ -234,6 +238,7 @@ struct CompletedRunCaptureTests {
         document.runSettings?.resolution = "coarse"
         document.runSettings?.duration = 0.003
         let model = SimulationModel(document: document, playbackSpeed: .unlimited)
+        await model.inputsLoaded()
         model.run()
         try await waitUntil { !model.isRunning }
         try model.keepRun(named: "Structural response")

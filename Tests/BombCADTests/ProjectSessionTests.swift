@@ -14,10 +14,11 @@ struct ProjectSessionTests {
     }
 
     @Test("Opening a project does not immediately create a persisted change")
-    func initialState() throws {
+    func initialState() async throws {
         let original = document()
         let opened = try ProjectDocument(archive: original.makeArchive())
         let session = ProjectSession(document: opened)
+        await session.model.inputsLoaded()
         #expect(session.snapshot == opened)
         #expect(session.model.grid?.cellSize == 0.5)
         #expect(!session.model.canUndo)
@@ -26,6 +27,7 @@ struct ProjectSessionTests {
     @Test("Simulation progress never dirties a project; numerical and view edits do")
     func changeTracking() async throws {
         let session = ProjectSession(document: document())
+        await session.model.inputsLoaded()
         let model = session.model
         model.duration = 0.02
         let beforeRun = session.snapshot
@@ -47,9 +49,11 @@ struct ProjectSessionTests {
     }
 
     @Test("Two windows have independent identities, geometry and simulation models")
-    func independentWindows() {
+    func independentWindows() async {
         let first = ProjectSession(document: document())
+        await first.model.inputsLoaded()
         let second = ProjectSession(document: document())
+        await second.model.inputsLoaded()
         let original = second.snapshot
         #expect(first.model !== second.model)
         #expect(first.snapshot.documentID != second.snapshot.documentID)
@@ -59,8 +63,9 @@ struct ProjectSessionTests {
     }
 
     @Test("A disappearing editor pauses its live run without dirtying the document and can resume")
-    func suspendRun() throws {
+    func suspendRun() async throws {
         let session = ProjectSession(document: document())
+        await session.model.inputsLoaded()
         // Hold execution at the scheduler so this test measures document lifecycle, not solver progress.
         session.model.holdBatches = { true }
         defer { if session.model.isRunning { session.model.toggleRun() } }
@@ -80,9 +85,11 @@ struct ProjectSessionTests {
     }
 
     @Test("Suspending an idle editor leaves other document windows running")
-    func suspendIndependentWindow() throws {
+    func suspendIndependentWindow() async throws {
         let first = ProjectSession(document: document())
+        await first.model.inputsLoaded()
         let second = ProjectSession(document: document())
+        await second.model.inputsLoaded()
         second.model.holdBatches = { true }
         second.model.run()
         try #require(second.model.isRunning)
@@ -93,9 +100,10 @@ struct ProjectSessionTests {
     }
 
     @Test("Revert restores the binding snapshot; publishing an edit does not reload its model")
-    func revert() {
+    func revert() async {
         let original = document()
         let session = ProjectSession(document: original)
+        await session.model.inputsLoaded()
         session.model.settings.scenario.charge.mass = 7
         session.model.recordEdit()
         #expect(session.model.canUndo)

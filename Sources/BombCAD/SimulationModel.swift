@@ -503,6 +503,10 @@ final class SimulationModel {
     @ObservationIgnored var rebuildPending = false
     @ObservationIgnored var waitingForPace = false
     @ObservationIgnored var rebuildTask: Task<Void, Never>?
+    /// The solver being built off the main actor (`rebuildInBackground`), and which rebuild is the
+    /// latest: a build begun before it is dropped when it ends.
+    @ObservationIgnored var backgroundRebuild: Task<Void, Never>?
+    @ObservationIgnored var rebuildGeneration = 0
     @ObservationIgnored var batchSize = 4
     @ObservationIgnored var paceOriginWall = ContinuousClock.now
     /// The playback clock, which says how far a paced run may have got: the wall clock, unless a
@@ -542,7 +546,7 @@ final class SimulationModel {
     /// The blast's injury at a standing person's height over the run, once it has ended.
     var injuryField: InjuryField?
     /// A standing person's chest and head, m: where the injury's probes are.
-    static let standingHeight: Float = 1.5
+    nonisolated static let standingHeight: Float = 1.5
     /// The fragments whose holes open panes in the air, with venting on, when not the project's
     /// own (`fragmentSpec`): a headless run's `--fragments`.
     @ObservationIgnored var paneHoleSpec: FragmentSpec?
@@ -1202,7 +1206,7 @@ final class SimulationModel {
         if importsNeedResampling {
             settingsChanged()
         } else {
-            rebuild()
+            rebuildInBackground()
         }
     }
 

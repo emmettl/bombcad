@@ -82,6 +82,7 @@ struct HeadlessRunTests {
     /// Sweeps `document` in the app over the one charge `mass`, and returns the run it saves.
     private func sweep(_ document: ProjectDocument, mass: Float) async throws -> SavedSimulationRun {
         let model = SimulationModel(document: document)
+        await model.inputsLoaded()
         try model.sweep.start(.init(prefix: "Sweep", parameter: .chargeMass([mass])))
         while model.sweep.isActive || !model.experimentIsReady {
             try await Task.sleep(for: .milliseconds(5))

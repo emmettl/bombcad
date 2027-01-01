@@ -77,7 +77,7 @@ struct ParameterSweepExecutionTests {
     @Test(
         "Restoring geometry and all numerical inputs is one undo step and preserves runs and document identity"
     )
-    func restoreInputs() throws {
+    func restoreInputs() async throws {
         let run = try SavedRunTests().fixture()
         var document = document()
         document.savedRuns = [run]
@@ -85,6 +85,7 @@ struct ParameterSweepExecutionTests {
         document.runSettings?.solidElementSize = 0.125
         document.runSettings?.duration = 0.02
         let model = SimulationModel(document: document)
+        await model.inputsLoaded()
         let before = model.currentInputs
         let id = model.projectDocumentID
         try model.useRunInputs(id: run.id)
@@ -104,6 +105,7 @@ struct ParameterSweepExecutionTests {
     )
     func massSweep() async throws {
         let session = ProjectSession(document: document())
+        await session.model.inputsLoaded()
         let model = session.model
         let baseline = model.currentInputs
         let undoCount = model.undoStack.count
@@ -125,6 +127,7 @@ struct ParameterSweepExecutionTests {
     @Test("Grid sweeps handle settings notifications without interrupting cases")
     func gridSweep() async throws {
         let model = SimulationModel(document: document())
+        await model.inputsLoaded()
         let baseline = model.currentInputs
         try model.sweep.start(.init(prefix: "Grid", parameter: .grid([.coarse, .fine])))
         // Simulate SwiftUI's settings-change callback during automatically applied cases.
@@ -142,6 +145,7 @@ struct ParameterSweepExecutionTests {
         arguments: [false, true])
     func cancellation(editorDisappears: Bool) async throws {
         let session = ProjectSession(document: document())
+        await session.model.inputsLoaded()
         let model = session.model
         let baseline = model.currentInputs
         try model.sweep.start(
@@ -166,6 +170,7 @@ struct ParameterSweepExecutionTests {
     func loadingGuard() async throws {
         let document = document()
         let model = SimulationModel(document: document, playbackSpeed: .unlimited)
+        await model.inputsLoaded()
         model.run()
         try await waitUntil { !model.isRunning }
         #expect(model.time > 0)
@@ -183,13 +188,16 @@ struct ParameterSweepExecutionTests {
     @Test("Name collisions stop before running, and document replacement prevents late restoration")
     func failureAndReplacement() async throws {
         let model = SimulationModel(document: document())
+        await model.inputsLoaded()
         try model.sweep.start(.init(prefix: "Once", parameter: .chargeMass([0.01])))
         try await waitUntil { !model.sweep.isActive }
         let runs = model.savedRuns
+        await model.inputsLoaded()
         try model.sweep.start(.init(prefix: "Once", parameter: .chargeMass([0.01])))
         try await waitUntil { !model.sweep.isActive }
         #expect(model.savedRuns == runs)
         #expect(model.sweep.message.contains("already exist"))
+        await model.inputsLoaded()
         try model.sweep.start(.init(prefix: "Replace", parameter: .grid([.coarse, .fine])))
         var replacement = document()
         replacement.scenario.charge.mass = 0.04

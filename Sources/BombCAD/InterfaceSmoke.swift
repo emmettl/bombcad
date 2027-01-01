@@ -14,6 +14,11 @@
             _ = NSApplication.shared
             NSApp.setActivationPolicy(.prohibited)
             let model = SimulationModel(document: ProjectDocument.newProject())
+            // Its solver is built off the main actor: the views are drawn with it in place.
+            let loading = Date()
+            while model.isLoadingInputs, Date().timeIntervalSince(loading) < 600 {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            }
             let views: [(String, AnyView, CGSize)] = [
                 ("window", AnyView(ContentView(model: model)), CGSize(width: 1440, height: 920)),
                 ("sidebar", AnyView(SidebarView(model: model)), CGSize(width: 310, height: 6000)),
