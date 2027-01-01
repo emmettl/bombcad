@@ -78,6 +78,8 @@ struct AccessibilityTreeTests {
         document.runSettings?.resolution = "coarse"
         document.savedRuns = [try SavedRunTests().fixture(), try SavedRunTests().fixture(name: "Second run")]
         let model = SimulationModel(document: document)
+        // Its gauges' rows come with the solver, built off the main actor since 0d84e9cf.
+        await model.inputsLoaded()
         let window = await expectNamed("Main window", width: 1200, height: 800, ContentView(model: model))
         // The view, which draws with Metal, by a summary; its legend by its scale; its chart by
         // what it plots; the time and state as one line.

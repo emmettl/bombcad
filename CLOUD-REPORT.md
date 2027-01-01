@@ -31,9 +31,11 @@ is now in another tab. Everything else is wording, layout or styling.
 - Offscreen captures, before and after: `InterfaceSnapshotTests` (panels, editingPanels,
   constrainedPanels, chargeInference, protectivePlanner, remainingPanels), passed both times. Each
   Settings tab is captured on its own now.
-- The suites `check-affected` chose (AccessibilityLabelTests, AccessibilityTreeTests,
+- The nine suites `check-affected` chose (AccessibilityLabelTests, AccessibilityTreeTests,
   ErrorBandTests, EvidentialStandingTests, QuarryFaceHandlingTests, RenderLayoutTests,
-  RidgeCutSceneTests, StandingFingerprintTests, StandingRunTests): see below.
+  RidgeCutSceneTests, StandingFingerprintTests, StandingRunTests), run with `swift test --filter`
+  under `gpu-slot`: all passed, after the fix to `AccessibilityTreeTests` below. The first run had
+  one failure there, "The main window", which is not this branch's.
 - `make ci-test`: one failure, `test-split` `test_split_and_again`, which fails the same way on
   unchanged main (see Discrepancies).
 - `python3 Scripts/check-doc-links.py`: passed.
@@ -46,6 +48,11 @@ is now in another tab. Everything else is wording, layout or styling.
   `make check-affected` and `make ship`, stop at lint on this Mac, and `Scripts/test-split.py`
   fails in `make ci-test`. It fails the same way on main. `xcrun swift-format` works and was used
   instead. The guard is host tooling outside the repository and was not changed.
+- **"The main window" in `AccessibilityTreeTests` fails on main since `0d84e9cf`** (the solver
+  built off the main thread): the test read the chart before its inputs loaded, so the gauges'
+  readout rows were not there yet. It now awaits `inputsLoaded()`, as that commit did for other
+  tests, and passes. This suite runs only where the test runner is trusted for accessibility, so it
+  may not show in CI.
 - The check's own run of the suites was replaced by running them by hand with `swift test
   --filter`, under `gpu-slot`, because the check stopped at lint. The Linux lane did not run; the
   change touches no BlastModel code.
