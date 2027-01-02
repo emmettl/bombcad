@@ -55,11 +55,12 @@ On Linux, `swift test --filter LongRangeBlastTests` and `python3 Scripts/referen
 
 - **The still air carries on past Kingery–Bulmash** with no step (peak, impulse and duration
   within 1% either side of 40 m/kg^(1/3)), its peak falling between R^−1 and R^−1.4 beyond.
-  Reed gives R^−1.2 for measured long-range overpressures (the open summary of his Plowshare
-  paper below); the weak-shock law gives −1.24 at 1 kt between 5 and 20 km.
+  Reed's review draws R^−1.2 through measured long-range overpressures (below); the weak-shock law gives −1.24 at 1 kt between 5 and 20 km.
 - **Uniform air over rigid ground** reproduces the exact direct and ground-reflected waves,
   e^{ikR₁}/R₁ + e^{ikR₂}/R₂, within 0.5 dB at 10 Hz, 30 m up, from 0.5 to 4 km, interference
   included. In uniform air the blast is left exactly as it was.
+- **Against Reed's focus factors** (limitation 1): inversion and downwind gains of 1.6 to 2.4
+  against his typical 2 and extreme 3 for a surface inversion.
 - **Arrivals against rays.** In still air whose sound speed rises 5 m/s a km, each ray coming back
   down is a chain of circular arcs whose times are known in closed form. At 40 km from 100 t, the
   received wave's first two arrivals come 1.61 and 0.47 s before a straight path would, against
@@ -104,10 +105,13 @@ One run, five ranges, takes 5 to 17 s on eight cores of the cloud box (Linux, re
 ## Limitations
 
 1. **Unvalidated.** No measured far-field record with its weather has been compared. Reed's
-   reviews (below) report focusing factors on measured shots, and a paper for the 17th DoD
-   Explosives Safety Seminar recommends a magnification of 3.6 for design. Both were read only
-   in search summaries, because their hosts are closed to this box. The gains here, up to about
-   2.5, are of that order.
+   review of long-range airblast (below, figure 8) gives the focus factor over a calm,
+   uniform atmosphere's overpressure as typically 2 and at most 3 under a surface inversion,
+   and 1.6 typically and 4 at most under a jet stream. The gains here under inversions and
+   downwind, 1.6 to 2.4, sit in that range. He also found calibration shots fired minutes apart
+   unrepeatable by a factor of 1.6 (geometric standard deviation), which is the scatter a
+   single weather profile cannot give. A paper for the 17th DoD Explosives Safety Seminar
+   recommends a magnification of 3.6 for design; it was read only in a search summary.
 2. **Kingery–Bulmash is taken as still air.** Its curves are fitted to field shots made in
    whatever weather they had, so at the far end, where refraction starts to matter, part of it
    may be counted twice. Beyond 40 m/kg^(1/3) the still air is a law, not data.
@@ -135,8 +139,10 @@ One run, five ranges, takes 5 to 17 s on eight cores of the cloud box (Linux, re
   wind, and the glass chances from it, out past the hybrid far field's 3 km.
 - Check it against measured far-field records with their weather. Candidates are the large ANFO
   shots (Minor Scale, Misty Picture and Distant Image, whose microbarograph records are in DNA
-  reports on DTIC), Reed's Sandia records, and Beirut's glass past 3 km with the 4 August 2020
-  sounding from Beirut (station 40100).
+  reports on DTIC) and Reed's Sandia records. Beirut has no open sounding for 4 August 2020:
+  its station's record in NOAA's radiosonde archive (IGRA) ends in 2007, and the University of
+  Wyoming has none for it or Bet Dagan that day. The nearest are Cyprus's (Larnaca, Athalassa),
+  200 km away over the sea, or a reanalysis (ERA5, which needs an account).
 - Chelyabinsk, 2013: about 500 kt released over a path about 30 km up, with windows damaged in
   about 7,230 buildings and surveyed village by village (Popova et al.; Brown et al.). It needs
   an air burst, a moving source and the air to 50 km.
@@ -152,9 +158,10 @@ One run, five ranges, takes 5 to 17 s on eight cores of the cloud box (Linux, re
   ed., Springer, 2019 (open access): ray acoustics in stratified moving air, and caustics.
 - G. B. Whitham, *Linear and Nonlinear Waves*, Wiley, 1974, §9.1, and L. D. Landau and E. M.
   Lifshitz, *Fluid Mechanics*, §102: the weak spherical shock's decay.
-- J. W. Reed, "Airblast from Plowshare projects" and "Review: Airblast effects", Sandia
-  Laboratories (OSTI ETDEWEB 20699893 and 20768851): long-range decay as R^−1.2 and focus factors
-  on measured shots. Read only in search summaries.
+- J. W. Reed, "Review: Airblast effects", Sandia Laboratories (OSTI ETDEWEB 20768851): the
+  1951 Las Vegas window damage from ducting, atmospheric focus factors (figure 8), long-range
+  decay as R^−1.2 and the 1.6 scatter of calibration shots. "Airblast from Plowshare projects"
+  (OSTI ETDEWEB 20699893), read only in a search summary.
 - ANSI/ASA S2.20-1983 (R2025), *Estimating Airblast Characteristics for Single Point Explosions
   in Air, with a Guide to Evaluation of Atmospheric Propagation and Effects*. Not consulted.
 - C. N. Kingery and G. Bulmash, ARBRL-TR-02555, 1984, through Swisdak's fit, as in
