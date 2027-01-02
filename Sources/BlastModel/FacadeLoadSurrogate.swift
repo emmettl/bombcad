@@ -85,6 +85,14 @@ public enum FacadeLoadSurrogate {
         /// scaled distance, which the glass's and the walls' chances draw for this strip's peak
         /// in place of the surrogate's. nil, which changes nothing, otherwise.
         public var learnedPeakScatter: [LearnedField.Scatter.Band]? = nil
+        /// The charge's centre above the ground under it, m: with the charge raised high enough for
+        /// its mass, `base` takes the blast as an air burst's (`HeightOfBurst`). 0, a surface burst,
+        /// which changes nothing, where it was not measured.
+        public var chargeHeightM: Double = 0
+        /// The outer face's normal against the direction to the charge in plan, as `cosIncidence`
+        /// but level: how squarely the face meets a Mach front running along the ground. nil where
+        /// it was not measured (`cosIncidence` stands for it).
+        public var planCosIncidence: Double? = nil
     }
 
     /// The buildings' blocks on a plan grid, for following a straight line from the charge
@@ -604,6 +612,9 @@ public enum FacadeLoadSurrogate {
         let ground = raster.terrain?.height(at: centre) ?? 0
         let chargeGround = raster.terrain?.height(at: charge) ?? 0
         let canyon = raster.canyon(from: charge, to: target)
+        let plan = SIMD3(toCharge.x, toCharge.y, 0)
+        let planLength = simd_length(plan)
+        let planFacing = SIMD3(facing.x, facing.y, 0)
         return Features(
             distanceM: Double(distance), cosIncidence: cosine, buildingsCrossed: sight.crossed,
             blockedM: sight.blockedM, ridgeM: sight.ridgeM, groundRiseM: Double(ground - chargeGround),
@@ -613,7 +624,9 @@ public enum FacadeLoadSurrogate {
             edgeTopM: sight.edgeTopM, edgeSideM: sight.edgeSideM, edgeWidthM: sight.edgeWidthM,
             lastTopM: sight.lastTopM,
             canyonM: canyon.lengthM,
-            canyonHeightM: canyon.heightM, edgeIsBarrier: sight.edgeOwner < -1)
+            canyonHeightM: canyon.heightM, edgeIsBarrier: sight.edgeOwner < -1,
+            chargeHeightM: Double(charge.z - chargeGround),
+            planCosIncidence: planLength > 0 ? Double(simd_dot(planFacing, plan) / planLength) : 0)
     }
 
     /// Whether some of `component`'s cells have air beside their outer face (the recorder leaves
@@ -994,7 +1007,9 @@ public enum FacadeLoadSurrogate {
         /// When the blast reaches it, s.
         public var arrivalS: Double
         /// It lies outside the scaled distances the terms were fitted over
-        /// (`Coefficients.scaledRange`), where they are held at the range's end: extrapolated.
+        /// (`Coefficients.scaledRange`), where they are held at the range's end, or its charge
+        /// stands higher than the height-of-burst charts draw (`HeightOfBurst.Factors.outsideCharts`):
+        /// extrapolated.
         public var outsideFit = false
         /// Its charge's cells over W^(1/3) lie outside those the terms were fitted over
         /// (`fittedCellRange`), so its load is extrapolated in the cells: past the coarse end, the
@@ -1021,16 +1036,39 @@ public enum FacadeLoadSurrogate {
     /// Kingery–Bulmash's base for `features`: (peak Pa, impulse Pa s, arrival s), the incident
     /// values raised toward the reflected ones by the square of the facing, for a hemispherical
     /// surface burst of `mass` kg; scaled distances outside the curves' 0.2–40 taken at their ends.
+    ///
+    /// A charge raised high enough for its mass (`Features.chargeHeightM`, `HeightOfBurst`) is an
+    /// air burst: its incident peak and impulse are the surface burst's times `HeightOfBurst`'s
+    /// factors, each taken at the scaled distance whose surface burst has that incident value, so
+    /// that the reflected values go with the pressure; and under the Mach front the facing is
+    /// level, the front running along the ground.
     public static func base(_ f: Features, mass: Double) -> (peak: Double, impulse: Double, arrival: Double) {
         let root = cbrt(mass)
         let z = min(max(f.distanceM / root, 0.2), 40)
         guard let point = KingeryBulmash.point(at: z) else { return (0, 0, 0) }
-        let facing = max(f.cosIncidence, 0) * max(f.cosIncidence, 0)
-        let peak = point.incidentPressure + facing * (point.reflectedPressure - point.incidentPressure)
-        let impulse =
+        let air = heightOfBurst(f, mass: mass)
+        var cosine = f.cosIncidence
+        if air.mach > 0 { cosine = air.mach * (f.planCosIncidence ?? cosine) + (1 - air.mach) * cosine }
+        let facing = max(cosine, 0) * max(cosine, 0)
+        var peak = point.incidentPressure + facing * (point.reflectedPressure - point.incidentPressure)
+        var impulse =
             (point.scaledIncidentImpulse + facing
                 * (point.scaledReflectedImpulse - point.scaledIncidentImpulse))
             * root
+        if air != .surface {
+            if let p = equivalent(z: z, factor: air.peak, incident: \.incidentPressure) {
+                peak = p.incidentPressure + facing * (p.reflectedPressure - p.incidentPressure)
+            } else {
+                peak *= air.peak
+            }
+            if let p = equivalent(z: z, factor: air.impulse, incident: \.scaledIncidentImpulse) {
+                impulse =
+                    (p.scaledIncidentImpulse + facing * (p.scaledReflectedImpulse - p.scaledIncidentImpulse))
+                    * root
+            } else {
+                impulse *= air.impulse
+            }
+        }
         // Beyond the curves, the incident peak and impulse fall as 1/r, and the shock goes on at
         // the speed of sound (as `ChargeInference`); within 0.2 the arrival goes to nothing with r.
         let scaled = f.distanceM / root
@@ -1040,6 +1078,39 @@ public enum FacadeLoadSurrogate {
             ? point.scaledArrival * root + (f.distanceM - 40 * root) / 340.3
             : point.scaledArrival * root * f.distanceM / (z * root)
         return (peak * far, impulse * far, arrival)
+    }
+
+    /// `HeightOfBurst`'s factors for `features`' component and a charge of `mass` kg:
+    /// `.surface` for a charge at or near the ground.
+    public static func heightOfBurst(_ f: Features, mass: Double) -> HeightOfBurst.Factors {
+        guard f.chargeHeightM > 0 else { return .surface }
+        // The component's face above the ground under the charge, against the charge's height.
+        let drop = f.chargeHeightM - f.groundRiseM - f.heightM
+        let ground = max(f.distanceM * f.distanceM - drop * drop, 0).squareRoot()
+        return HeightOfBurst.factors(
+            chargeHeightM: f.chargeHeightM, groundRangeM: ground, targetHeightM: f.heightM,
+            distanceM: f.distanceM, mass: mass)
+    }
+
+    /// Kingery–Bulmash's point, within the curves' 0.2–40, whose `incident` value is `factor` times
+    /// the one at `z`; nil where it lies beyond them.
+    static func equivalent(z: Double, factor: Double, incident: KeyPath<KingeryBulmash.Point, Double>)
+        -> KingeryBulmash.Point?
+    {
+        guard let here = KingeryBulmash.point(at: z), factor.isFinite, factor > 0 else { return nil }
+        let wanted = factor * here[keyPath: incident]
+        guard let near = KingeryBulmash.point(at: 0.2), let far = KingeryBulmash.point(at: 40),
+            wanted <= near[keyPath: incident], wanted >= far[keyPath: incident]
+        else { return nil }
+        // The incident values fall with distance: halve the interval in the log of Z.
+        var lo = log(0.2)
+        var hi = log(40.0)
+        for _ in 0..<40 {
+            let mid = 0.5 * (lo + hi)
+            guard let p = KingeryBulmash.point(at: exp(mid)) else { return nil }
+            if p[keyPath: incident] > wanted { lo = mid } else { hi = mid }
+        }
+        return KingeryBulmash.point(at: exp(0.5 * (lo + hi)))
     }
 
     /// `features`' load for a charge of `mass` kg, as a run on cells `cellSize` m across would
@@ -1100,7 +1171,8 @@ public enum FacadeLoadSurrogate {
         return Prediction(
             peakPa: peak * exp(p) * f.learnedPeakFactor, impulsePaS: impulse * exp(i),
             riseShare: min(max(r, 0), 0.9),
-            arrivalS: arrival, outsideFit: !covered.contains(scaled),
+            arrivalS: arrival,
+            outsideFit: !covered.contains(scaled) || heightOfBurst(f, mass: mass).outsideCharts,
             outsideCells: !fittedCellRange.contains(runCell / root))
     }
 
@@ -1322,6 +1394,11 @@ extension FacadeLoadSurrogate {
                 + "times the 4 m runs' peaks, upper storeys the higher.",
             "Outside Z 1.5–38.7 m/kg^(1/3) its terms are held at the range's end and its loads extrapolated: "
                 + "marked as such.",
+            "A charge whose centre stands more than 0.4 m/kg^(1/3) above the ground is taken as an air burst, by "
+                + "UFC 3-340-02's height-of-burst charts: a Mach front along the ground below its triple point, "
+                + "the direct wave above it. Its terms were fitted on charges near the ground and have not been "
+                + "judged against a run of a raised charge. Above 2.8 m/kg^(1/3) the triple point is carried "
+                + "past the charts: marked as outside the fit.",
         ]
     }()
 
