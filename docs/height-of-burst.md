@@ -105,9 +105,10 @@ maximises its pressure. Higher up a wall the ring starts further out, because th
 first rise above the point: 0.40 m/kg^(1/3) up (4 m for 1 t), a charge 1.98 m/kg^(1/3) up gives 0.98
 of the surface burst's peak at 4.76 m/kg^(1/3) out, against 2.08 at the wall's foot.
 
-The quick estimate's own test scene (a 20 m cube 40 m from 1 t) puts 1.1 times or more of the
-surface burst's peak on the front's lowest strip with the charge raised from 1 m to 12 m
-(`HeightOfBurstTests`, "The quick estimate carries a raised charge").
+The quick estimate's own test scene (a 20 m cube 40 m from 1 t) puts 1.24 times the surface
+burst's peak, and 1.28 times its impulse, on the front's lowest strip when the charge is raised from
+1 m to 12 m (`HeightOfBurstTests`, "The quick estimate carries a raised charge"; the test asks for
+more than 1.1).
 
 ## Limitations
 
