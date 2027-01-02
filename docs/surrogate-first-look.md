@@ -2221,6 +2221,9 @@ only; the impulse medians moved by 0.01–0.02 with it.
 
 ## Limitations
 
+- **Fitted on charges near the ground.** A charge raised more than 0.40 m/kg^(1/3) has been taken as
+  an air burst since 2 January 2027, by UFC 3-340-02's height-of-burst charts, with these terms
+  unchanged ([height of burst](height-of-burst.md)); that has not been judged against a run.
 - **Fitted to two made-up districts and Beirut's near boxes, on air refined to 2 m.** Its loads
   are a 2 m run's close in and a 4 m run's beyond about Z 10, where the refinement stops; 1 m
   cells read the peaks 5–10% higher still. Other cells are reached only through the cell term,
