@@ -17,6 +17,12 @@ func runHeightOfBurst() throws {
     let ups = option("up").map { $0.split(separator: ",").compactMap { Float($0) } } ?? [0, 0.4]
     // The gauges lie along a line 30° off the x axis, clear of both symmetry faces.
     let direction = SIMD2<Float>(cos(Float.pi / 6), sin(Float.pi / 6))
+    // The finest cell, refined or not: the ground gauges sit a quarter of it up.
+    var refinement = SolverConfiguration()
+    configureRefinement(&refinement)
+    let finest =
+        refinement.refinement > 1
+        ? Int(pow(Double(refinement.refinement), Double(refinement.refinementLevels))) : 1
     let ranges = stride(from: Float(0.25), through: range, by: 0.25).map { $0 }
 
     struct Reading {
@@ -33,7 +39,7 @@ func runHeightOfBurst() throws {
         for up in ups {
             for r in ranges {
                 // A quarter of a cell up at the ground, in the air cell against it (as `closeair`).
-                let z = up > 0 ? up : 0.25 * cellSize
+                let z = up > 0 ? up : 0.25 * cellSize / Float(finest)
                 gauges.append(Gauge("r\(r) z\(up)", at: SIMD3(direction.x * r, direction.y * r, z)))
             }
         }
@@ -72,7 +78,7 @@ func runHeightOfBurst() throws {
                 impulse += (b.time - a.time) * Double(max(0.5 * (a.pressure + b.pressure) - ambient, 0))
             }
             let r = simd_length(SIMD2(gauge.position.x, gauge.position.y))
-            let up = gauge.position.z < 0.5 * cellSize ? 0 : gauge.position.z
+            let up = gauge.position.z < 0.05 ? 0 : gauge.position.z
             readings.append(Reading(range: r, up: up, peak: peak, impulse: impulse))
         }
         return readings

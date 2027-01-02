@@ -250,6 +250,43 @@ the 1.2–1.4 before the front forms. Two runs on the Studio would say:
    the UFC's ring stands; if it stays near 1.6 while point 1 reaches theory, the ring is too high,
    and the estimate should lower it toward the model.
 
+### The finer reruns: the gap is not the cells (2 January 2027)
+
+The two runs asked for above, on the Studio: `blastbench hob --heights 2 --dx 0.02 --range 5.5
+--refine 2 --refine-levels 1` and `--refine-levels 2`, so 1 cm and 5 mm cells at the shocks (the
+ground gauges a quarter of the finest cell up; the surface burst refined alike). About 2.5 to
+3 minutes a run. Peak factors on the ground, 2 m/kg^(1/3) up, the air model's at each cell size
+against the revised estimate:
+
+| Ground distance, m/kg^(1/3) | 2 cm | 1 cm | 5 mm | Estimate |
+| --- | --- | --- | --- | --- |
+| 1 (regular reflection; theory at least 2.12) | 1.69 | 1.73 | 1.75 | 2.34 |
+| 2 | 1.66 | 1.71 | 1.75 | 2.52 |
+| 3 | 1.68 | 1.73 | 1.75 | 2.47 |
+| 4 (Mach front) | 1.59 | 1.62 | 1.63 | 2.27 |
+| 5 (Mach front) | 1.54 | 1.54 | 1.54 | 2.04 |
+
+The model's values move by at most 4% from 2 cm to 5 mm cells and have stopped moving: at 1 out
+it reaches 1.75, not 2.12. So the air model's shortfall is not its resolution, and by the test set
+above this does not settle the ring either way: both the point before the front and the ring stay
+low together, by 1.3 to 1.4 times.
+
+What does explain much of it is the raised charge's own wave. 0.4 m/kg^(1/3) up, where a gauge sees
+the direct wave alone, the model reads 0.57–0.61 of its own surface burst at 5 mm, against the
+UFC's 0.68–0.70 (Figures 2-7 over 2-15). The model's ground is perfectly rigid, so its surface burst
+is a free-air burst of twice the mass, where the UFC's (and Kingery–Bulmash's) is 1.8 times over
+real ground; that alone lowers the model's free-air-over-surface ratio by about 6%, and the rest
+(about 10%) is not explained here. Divided by the model's direct wave (0.57 against 0.68), its ground
+peak at 1 out becomes about 2.09, close to theory's 2.12, and at 4 out about 1.94, against the
+estimate's 2.27. So, measured against the model's own direct wave, the estimate reads about 12%
+high before the front forms and 15–20% high in the ring.
+
+Not landed: the comparison with the full air model has not passed. What would settle it: a free-air
+run of the model against Figure 2-7 (a charge with no ground), to find where the model's direct
+wave loses its 16%; and then this comparison made over a ground that reflects as the UFC's does, or
+with each factor taken over the model's own free-air burst. The runs' numbers are in
+`$BOMBCAD_DATA/scratch/hob/ref1.csv` and `ref2.csv`.
+
 ## What would judge it
 
 Runs of the full air model with a raised charge over a made-up district, at two or three scaled
