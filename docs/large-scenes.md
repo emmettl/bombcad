@@ -368,6 +368,10 @@ would mean moving every kind of object in a scene.
   integral model for minutes (see [the fireball's rise and cloud](fireball-rise.md)); it
   works at any scale, with gravity in the air or not, and its tops were checked against those
   measured over 22 TNT detonations.
+- **The blast far out in real weather** (since 2 January 2027, headless only): a wind or an
+  inversion bends the weak shock back down and raises its peak twofold or more tens of
+  kilometres out, and the afternoon's lapse or an upwind bearing lifts it off the ground (see [a
+  blast carried far through the weather](long-range-blast.md)).
 - **The thermal radiation is illustrative and its work is paused** (see [thermal
   radiation](thermal-radiation.md)): at 500 t its pulse is the wrong shape and 2–5 times too
   bright late. It can be run alongside a large burst, but it is not evidence of anything there.

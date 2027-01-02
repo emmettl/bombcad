@@ -68,6 +68,10 @@ enum BlastModelTool {
             "glass-sandia", "the envelope's glass against Sandia's 1998 windows and their speeds",
             SandiaGlassStudy.run
         ),
+        (
+            "long-range", "a surface burst's blast carried far through layered, windy air (or a sounding)",
+            LongRangeStudy.run
+        ),
     ]
 
     static func main() {
