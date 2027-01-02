@@ -7,10 +7,12 @@ distance from the charge to each component. The full air model has always handle
 because it solves the air around it. The estimate now follows UFC 3-340-02's method for an air
 burst, taken from the UFC's own chart data.
 
-**Standing: approximation; judged against the air model on 2 January 2027 and found to disagree with it ([below](#judged-against-the-air-model-2-january-2027)), so not landed.** The method is the UFC's, and the charts
+**Standing: approximation; judged against the air model on 2 January 2027, revised the same day
+([below](#judged-against-the-air-model-2-january-2027)), not yet landed.** The method is the UFC's, and the charts
 are read from the data the UFC publishes, not off a drawing. The estimate's fitted terms were fitted
-on charges near the ground. Nobody has yet compared the estimate for a raised charge with BombCAD's
-own runs of one ([what would judge it](#what-would-judge-it)).
+on charges near the ground. Against the full air model the ground's peaks read 1.2–1.5 times the
+model's, the same gap before the Mach front forms, where plane-shock theory backs the UFC, as under
+it. Off the ground the two agree within about 15%.
 
 ## What changes, and for which charges
 
@@ -37,17 +39,21 @@ the charge than where the Mach front forms, a point sees the direct wave, as in 
 `HeightOfBurst.factors` gives, for each envelope component, the raised charge's incident peak and
 impulse over a surface burst's (Figure 2-15) at the same distance:
 
-- **Under the Mach front:** Figure 2-9's or 2-10's value at the ground point below the component,
+- **Under the Mach front, and at the ground before it forms:** Figure 2-9's or 2-10's value at the
+  ground point below the component,
   over the surface burst's at that ground point's distance, then carried to the component's own
   distance by the surface burst's curve. Past the last angle that a curve draws (78–85°), its
-  ratio to the surface burst is held.
+  ratio to the surface burst is held. Before the Mach front forms, those figures give the ground's
+  own reflected pressure and impulse, and a point at the ground takes them, because the wave off the
+  ground meets the direct wave there (since the [air model's comparison](#judged-against-the-air-model-2-january-2027)).
 - **The direct wave:** the free-air burst's peak. The impulse adds the wave off the ground as if it
   came from the charge's image below the ground, as much as a surface burst adds to a free-air
   burst at the image's distance. So the factors go back to exactly 1 at the foot of a wall, and to
   the surface burst as the charge comes down.
-- **Between them:** the two are blended, in the log, over a band either side of the triple point:
-  15% of its height, and at least 0.2 m/kg^(1/3). The Mach front also comes in gradually while its
-  triple point rises from the ground to 0.2 m/kg^(1/3), so that the loads do not jump where it forms.
+- **Between them:** the ground's values hold up to the triple point (before the Mach front forms,
+  at the ground only) and give way, in the log, to the direct wave's over a band above it: 30% of
+  the triple point's height, and at least 0.2 m/kg^(1/3). Figure 2-9 runs on without a break where
+  the Mach front forms, so the loads do not jump there.
 
 `FacadeLoadSurrogate.base` multiplies its surface burst's incident peak and impulse by those
 factors. It then takes the reflected values at the scaled distance whose surface burst has that
@@ -84,26 +90,32 @@ Example 2A-2 of UFC 3-340-02 takes a charge 3.08 ft/lb^(1/3) up at 73.3° from u
 
 ## What it gives
 
-The factors on a point at the foot of a wall (peak / impulse), against a surface burst at the same
-distance. Heights and ground distances are scaled, in m/kg^(1/3); a "·" marks a point nearer the
-charge than where the Mach front forms, which sees the direct wave.
+The factors at the foot of a wall (peak / impulse), against a surface burst at the same distance,
+since the air model's comparison. Heights and ground distances are scaled, in m/kg^(1/3).
 
 | Charge height \ ground distance | 0.79 | 1.19 | 1.98 | 3.17 | 4.76 | 7.94 | 15.9 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0.79 | 0.83 / 1.07 | 1.26 / 1.21 | 2.02 / 1.44 | 1.53 / 1.31 | 1.21 / 1.17 | 0.99 / 1.09 | 0.96 / 1.10 |
-| 1.19 | 0.68 / 1.00 · | 0.68 / 1.00 · | 1.04 / 1.19 | 1.39 / 1.32 | 1.17 / 1.20 | 0.89 / 1.03 | 0.74 / 0.95 |
-| 1.98 | 0.69 / 1.00 · | 0.69 / 1.00 · | 0.70 / 1.00 · | 1.16 / 1.16 | 2.08 / 1.32 | 1.49 / 1.19 | 0.97 / 1.07 |
-| 2.78 | 0.70 / 1.00 · | 0.71 / 1.00 · | 0.71 / 1.00 · | 0.83 / 1.06 | 1.08 / 1.14 | 1.98 / 1.34 | 1.31 / 1.09 |
-| 3.97 | 0.72 / 1.00 · | 0.72 / 1.00 · | 0.72 / 1.00 · | 0.73 / 1.00 · | 0.92 / 1.05 | 2.09 / 1.14 | 1.53 / 1.02 |
-| 5.67 | 0.73 / 1.00 · | 0.73 / 1.00 · | 0.73 / 1.00 · | 0.73 / 1.00 · | 0.76 / 1.01 · | 1.22 / 1.07 | 1.76 / 1.02 |
+| 0.79 | 3.10 / 1.68 | 2.62 / 1.50 | 2.02 / 1.44 | 1.53 / 1.31 | 1.21 / 1.17 | 0.99 / 1.09 | 0.96 / 1.10 |
+| 1.19 | 1.95 / 1.69 | 1.68 / 1.55 | 1.53 / 1.41 | 1.39 / 1.32 | 1.17 / 1.20 | 0.89 / 1.03 | 0.74 / 0.95 |
+| 1.98 | 2.30 / 1.72 | 2.39 / 1.70 | 2.50 / 1.60 | 2.42 / 1.44 | 2.08 / 1.32 | 1.49 / 1.19 | 0.97 / 1.07 |
+| 2.78 | 2.01 / 1.66 | 2.08 / 1.68 | 2.30 / 1.67 | 2.50 / 1.59 | 2.40 / 1.49 | 1.98 / 1.34 | 1.31 / 1.09 |
+| 3.97 | 1.71 / 1.46 | 1.77 / 1.47 | 1.87 / 1.44 | 2.04 / 1.36 | 2.21 / 1.26 | 2.09 / 1.14 | 1.53 / 1.02 |
+| 5.67 | 1.51 / 1.33 | 1.51 / 1.34 | 1.52 / 1.34 | 1.58 / 1.29 | 1.67 / 1.20 | 1.77 / 1.13 | 1.76 / 1.02 |
 
-A raised charge loads the ground floors less close in, where only the direct wave reaches them (a
-free-air burst's peak is about 0.7 of a surface burst's). It loads them up to about twice as hard
-in a ring beyond, where the Mach front has formed. Far out it is close to a surface burst again.
-This is the familiar height-of-burst effect: each ground distance has a charge height that
-maximises its pressure. Higher up a wall the ring starts further out, because the triple point must
-first rise above the point: 0.40 m/kg^(1/3) up (4 m for 1 t), a charge 1.98 m/kg^(1/3) up gives 0.98
-of the surface burst's peak at 4.76 m/kg^(1/3) out, against 2.08 at the wall's foot.
+The same, 0.40 m/kg^(1/3) up a wall (4 m for 1 t); a "·" marks a point above the ground's reach,
+which sees the direct wave:
+
+| Charge height \ ground distance | 0.79 | 1.19 | 1.98 | 3.17 | 4.76 | 7.94 | 15.9 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.79 | 0.70 / 1.11 · | 0.68 / 0.94 · | 1.52 / 1.29 | 1.46 / 1.28 | 1.19 / 1.16 | 0.98 / 1.09 | 0.96 / 1.10 |
+| 1.98 | 0.68 / 0.91 · | 0.69 / 0.92 · | 0.70 / 0.95 · | 0.71 / 0.97 · | 1.34 / 1.16 | 1.47 / 1.17 | 0.97 / 1.07 |
+| 3.97 | 0.71 / 0.96 · | 0.71 / 0.96 · | 0.72 / 0.96 · | 0.72 / 0.97 · | 0.73 / 0.98 · | 0.76 / 0.99 · | 1.52 / 1.01 |
+
+At the foot of a wall, a raised charge gives 1.5 to 3 times a surface burst's peak close in, where
+the direct wave and the wave off the ground meet, and far out it is close to a surface burst
+again. Higher up a wall, close in, only the direct wave arrives (a free-air burst's peak, about 0.7
+of a surface burst's), and the ground's values start further out, where the Mach front's triple
+point has risen above the point.
 
 The quick estimate's own test scene (a 20 m cube 40 m from 1 t) puts 1.24 times the surface
 burst's peak, and 1.28 times its impulse, on the front's lowest strip when the charge is raised from
@@ -182,6 +194,61 @@ every angle where a point is within the ground wave's reach, not only under the 
 decide, with a measured Mach stem if one can be found, whether the estimate's ring should follow
 the UFC's charts or the air model. The study's numbers are in
 `$BOMBCAD_DATA/scratch/hob/dx0.02.csv` and `dx0.04.csv` (`blastbench hob --out`).
+
+### Revised: the ground's values before the Mach front forms (2 January 2027)
+
+The first problem is agreed and fixed. Before the Mach front forms, a point at the ground now takes
+Figure 2-9's and 2-10's values, the ground's own reflected pressure and impulse, rather than the
+free-air wave's. They give way to the direct wave's over 0.2 m/kg^(1/3) above the ground, where the
+air model already read the direct wave (0.58–0.74, against the estimate's 0.68–0.72). Figure 2-9
+is continuous where the Mach front forms, so the ramp that brought the Mach front in slowly is gone.
+`HeightOfBurstTests`, "Before the Mach front forms, a wall's foot takes the ground's reflected
+pressure", pins it.
+
+The estimate at the study's gauges, peak factors on the ground, set against the air model's at 2 cm
+(model / estimate):
+
+| Charge height \ ground distance, m/kg^(1/3) | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.8 | 1.77 / 2.80 | 1.22 / 2.01 | 1.17 / 1.58 | 1.14 / 1.33 | 1.13 / 1.18 | 1.12 / 1.08 | 1.11 / 1.02 |
+| 2 | 1.69 / 2.34 | 1.66 / 2.52 | 1.68 / 2.47 | 1.59 / 2.27 | 1.54 / 2.04 | 1.49 / 1.83 | 1.44 / 1.64 |
+| 4 | 1.52 / 1.73 | 1.51 / 1.87 | 1.54 / 2.01 | 1.57 / 2.14 | 1.61 / 2.21 | 1.67 / 2.22 | |
+
+0.4 m/kg^(1/3) up, the estimate now reads 0.68–0.74 wherever the ground's reach ends below the gauge
+and 1.0–1.8 under the Mach front, as before.
+
+**What the evidence says about the Mach ring.** The estimate's ground peaks are now 1.2–1.5 times
+the model's on both sides of where the Mach front forms, and the gap is no larger under the front
+than before it. Before it forms, at these angles, the reflection is regular, and plane-shock
+theory settles the ground's peak. Rankine–Hugoniot's normal reflection of the free-air wave (Figure
+2-7's incident peak, γ = 1.4) is a lower bound there, because oblique regular reflection rises above
+normal toward the angle at which it detaches. As a share of the surface burst's peak:
+
+| Charge height, ground distance, m/kg^(1/3) | Angle | Normal reflection (lower bound) | Figure 2-9 | Air model, 2 cm |
+| --- | --- | --- | --- | --- |
+| 4, 1 | 14° | 1.69 | 1.73 | 1.52 |
+| 2, 1 | 27° | 2.12 | 2.34 | 1.69 |
+| 4, 3 | 37° | 1.63 | 2.01 | 1.54 |
+| 2, 2 | 45° | 1.89 | 2.52 | 1.66 |
+
+Figure 2-9 sits at or above the lower bound, as theory asks. The air model sits 6–20% below it. So
+the air model under-reads the reflected peak at the ground on these cells, where the answer is
+known. That matches its own record: 1 kg reflected square on off rigid ground (`blastbench closeair`,
+[validation](validation.md)) read 55–66% of Kingery–Bulmash's reflected peak at Z 0.5–1 on 20 mm
+cells, and 92–94% at Z 0.5 on 5 mm, so the reflected peak was still rising with the mesh well past
+a 5% change between two cell sizes. The same shortfall would lower the model's Mach stem by a similar
+share. The evidence therefore does not favour the air model's ring over the UFC's. The UFC's
+figures rest on tests and agree with theory where theory applies. The estimate keeps them.
+
+What is not settled: whether all of the 1.3–1.6 gap in the ring (2 m/kg^(1/3) up at 4–5 out: 2.27
+and 2.04 against 1.59 and 1.54) is the model's resolution, since it is a little larger there than
+the 1.2–1.4 before the front forms. Two runs on the Studio would say:
+
+1. The ground gauge at 2 m/kg^(1/3) up, 1 out, on 1 cm cells (or 2 cm refined twice near the
+   ground). Theory says at least 2.12; if the model climbs toward it, its resolution is the gap.
+2. The same refinement at 4 and 5 out, under the Mach front. If the model rises by the same share,
+   the UFC's ring stands; if it stays near 1.6 while point 1 reaches theory, the ring is too high,
+   and the estimate should lower it toward the model.
 
 ## What would judge it
 

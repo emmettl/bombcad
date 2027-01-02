@@ -8,11 +8,14 @@ import Foundation
 /// the height of the charge, the two merge into a Mach front that runs out along the ground as a
 /// plane wave, uniform up to the triple point (Figure 2-13). Below the triple point the Mach front's
 /// incident peak and impulse are the ground's reflected pressure and impulse for the charge's
-/// scaled height and the angle of incidence (Figures 2-9 and 2-10). Above the triple point, and
-/// nearer the charge than where the Mach front forms, a point sees the direct wave of a free-air
-/// burst (Figure 2-7) and, later and apart, the wave off the ground (Figure 2-12b), taken here as
-/// from the charge's image under the ground: its impulse is added (as much as a surface burst's
-/// exceeds a free-air burst's there), its peak not.
+/// scaled height and the angle of incidence (Figures 2-9 and 2-10). Nearer the charge than where
+/// the Mach front forms, the same figures give the ground's own reflected pressure and impulse, and
+/// a point at the ground takes them too: the wave off the ground meets the direct wave there (the
+/// full air model's runs of 2 January 2027 showed it, docs/height-of-burst.md). Above the triple
+/// point, or that far above the ground, a point sees the direct wave of a free-air burst (Figure
+/// 2-7) and, later and apart, the wave off the ground (Figure 2-12b), taken here as from the
+/// charge's image under the ground: its impulse is added (as much as a surface burst's exceeds a
+/// free-air burst's there), its peak not.
 ///
 /// `factors` gives those incident values over the hemispherical surface burst's (Figure 2-15) at
 /// the same distance, so that the quick estimate, whose base and fitted terms are a surface burst's
@@ -91,13 +94,13 @@ public enum HeightOfBurst {
     /// The highest charge Figure 2-13 draws, ft/lb^(1/3) (2.78 m/kg^(1/3)): above it the triple
     /// point's path is its curve scaled up with the height, and marked outside the charts.
     public static let highestTriplePoint = 7.0
-    /// The share of the triple point's height over which a point goes from the Mach front's
-    /// values to the direct wave's, either side of it, so that the loads change smoothly up a wall.
-    public static let tripleBand = 0.15
-    /// That band's least half-width, ft/lb^(1/3) (0.2 m/kg^(1/3)); and the Mach front comes in as
-    /// its triple point rises from the ground to this height, so that the loads change smoothly
-    /// where it forms. Near the ground the wave off it follows the direct wave closely, so the two
-    /// load a wall's foot nearly together there.
+    /// The share of the triple point's height above it over which a point goes from the ground's
+    /// values to the direct wave's, so that the loads change smoothly up a wall.
+    public static let tripleBand = 0.3
+    /// That band's least height, ft/lb^(1/3) (0.2 m/kg^(1/3)): before the Mach front forms, the
+    /// height over which the ground's reflected values at a wall's foot give way to the direct
+    /// wave's, as the wave off the ground falls behind the direct one. The air model's runs of
+    /// 2 January 2027 read the merged wave at the ground and the direct wave 0.4 m/kg^(1/3) up.
     public static let leastBand = 0.5
 
     /// A raised charge's incident values at a point over a surface burst's at the same distance.
@@ -106,8 +109,9 @@ public enum HeightOfBurst {
         public var peak: Double
         /// The incident impulse's factor.
         public var impulse: Double
-        /// How much of the load is the Mach front's, a plane wave running along the ground, rather
-        /// than the direct wave's: 0 to 1.
+        /// How much of the load is the ground's, the Mach front running along it or, before that
+        /// forms, the direct wave and the wave off the ground together, rather than the direct
+        /// wave's alone: 0 to 1.
         public var mach: Double
         /// Whether the charge stands higher than the charts draw (`highestTriplePoint`), so that
         /// the values are carried beyond them.
@@ -153,9 +157,10 @@ public enum HeightOfBurst {
             ratio(reflectedImpulse, surfaceImpulse, height: h, angle: angle)
             * value(surfaceImpulse, groundDistance) / value(surfaceImpulse, distance)
         let triple = triplePointHeight(charge: h, ground: ground)
+        // The ground's values up to the triple point (or at the ground itself before the Mach front
+        // forms), giving way to the direct wave's over a band above it.
         let band = max(tripleBand * triple, leastBand)
-        let under = min(max((triple + band - target) / (2 * band), 0), 1)
-        let mach = under * min(max(triple / leastBand, 0), 1)
+        let mach = min(max((triple + band - target) / band, 0), 1)
         let peak = exp(weight * (mach * log(machPeak) + (1 - mach) * log(freePeak)))
         let impulse = exp(weight * (mach * log(machImpulse) + (1 - mach) * log(freeImpulse)))
         return Factors(
