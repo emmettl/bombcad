@@ -7,7 +7,7 @@ distance from the charge to each component. The full air model has always handle
 because it solves the air around it. The estimate now follows UFC 3-340-02's method for an air
 burst, taken from the UFC's own chart data.
 
-**Standing: approximation, not yet judged against a run.** The method is the UFC's, and the charts
+**Standing: approximation; judged against the air model on 2 January 2027 and found to disagree with it ([below](#judged-against-the-air-model-2-january-2027)), so not landed.** The method is the UFC's, and the charts
 are read from the data the UFC publishes, not off a drawing. The estimate's fitted terms were fitted
 on charges near the ground. Nobody has yet compared the estimate for a raised charge with BombCAD's
 own runs of one ([what would judge it](#what-would-judge-it)).
@@ -132,6 +132,56 @@ more than 1.1).
   the direct and ground waves above it as separate. The image's impulse added above the triple
   point is this model's assumption, not the UFC's; it makes a point at the ground's level take the
   same impulse from either side of the triple point.
+
+## Judged against the air model (2 January 2027)
+
+`blastbench hob` runs a 1 kg TNT charge over rigid, level, open ground in the full air model, once
+on the ground and once at each of 0.8, 2 and 4 m/kg^(1/3). Gauges along the ground (a quarter of a
+cell up) and 0.4 m up read each run's incident peak and positive impulse out to 7 m. The raised
+charge's value over the surface burst's at the same straight distance, in the same air, is the
+model's factor, and is set beside `HeightOfBurst.factors`. A quarter of the air is solved, with
+mirror faces through the charge's vertical axis. Run on the Studio (`makeAirSolver`, the balloon
+start), in gpu-slot, at 4 cm and 2 cm cells; 2 to 4 minutes a run at 2 cm.
+
+The air is resolved for this purpose. At 2 cm the surface burst's ground peak is 0.93–0.98 of
+Kingery–Bulmash's from 1 to 8 m, and its impulse 0.94–1.04. Every factor below moves by at most
+5% between 4 cm and 2 cm cells (by at most 0.09 in the factor, at the nearest gauge).
+
+Peak factors at 2 cm cells, the air model's and the estimate's (model / estimate); "M" marks a
+point that the estimate puts under the Mach front:
+
+| Charge height, gauge height \ ground distance, m/kg^(1/3) | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.8, on the ground | 1.77 / 0.97 | 1.22 / 2.01 M | 1.17 / 1.58 M | 1.14 / 1.33 M | 1.13 / 1.18 M | 1.12 / 1.08 M | 1.11 / 1.02 M |
+| 0.8, 0.4 up | 0.59 / 0.68 | 0.84 / 1.01 | 1.10 / 1.50 M | 1.10 / 1.29 M | 1.10 / 1.16 M | 1.10 / 1.07 M | 1.09 / 1.01 M |
+| 2, on the ground | 1.69 / 0.69 | 1.66 / 0.70 | 1.68 / 1.04 | 1.59 / 2.16 M | 1.54 / 2.04 M | 1.49 / 1.83 M | 1.44 / 1.64 M |
+| 2, 0.4 up | 0.58 / 0.68 | 0.62 / 0.70 | 0.74 / 0.71 | 0.96 / 0.72 | 1.11 / 1.08 | 1.27 / 1.71 M | 1.34 / 1.61 M |
+| 4, on the ground | 1.52 / 0.72 | 1.51 / 0.72 | 1.54 / 0.72 | 1.57 / 0.81 | 1.61 / 0.96 | 1.67 / 1.18 | |
+| 4, 0.4 up | 0.63 / 0.71 | 0.66 / 0.72 | 0.70 / 0.72 | 0.84 / 0.73 | 0.96 / 0.73 | 1.06 / 0.74 | 1.15 / 0.74 |
+
+The impulse factors differ less: on the ground the model gives 1.1–1.7 where the estimate gives
+1.0–1.4, and 0.4 m up 0.84–1.17 against 0.74–1.30.
+
+What the runs show:
+
+- **At the ground, before the Mach front forms, the estimate is low by a factor of 2 to 2.4.** It
+  gives a point at the ground there the free-air burst's direct wave (0.69–0.72), but at the
+  ground the wave off it arrives with the direct wave, and the model reads 1.5–1.8 of a surface
+  burst. The UFC's own Figure 2-9 gives the ground's reflected pressure at every angle, not only
+  under the Mach front. The foot of a wall sees this merged wave.
+- **The Mach front's gain is smaller in the air model than in the estimate.** The estimate's ring
+  of up to 2.0–2.2 times a surface burst's peak (0.8 m/kg^(1/3) up at 2 m/kg^(1/3) out; 2 up at 4
+  out) is 1.2–1.6 in the model, converged in the cell size. 0.4 m up, the estimate's 1.5–1.7 is
+  1.1–1.3. Which is nearer the truth is not settled here: the UFC's charts come from tests, and
+  the air model's Mach stem has not been checked against a measured one.
+- **Above the triple point, off the ground, the two agree within about 15%** (0.58–0.74 against
+  0.68–0.72 close in), which confirms the direct wave's treatment there.
+
+So the height of burst was not landed. Before it is: take the ground's values from Figure 2-9 at
+every angle where a point is within the ground wave's reach, not only under the Mach front; and
+decide, with a measured Mach stem if one can be found, whether the estimate's ring should follow
+the UFC's charts or the air model. The study's numbers are in
+`$BOMBCAD_DATA/scratch/hob/dx0.02.csv` and `dx0.04.csv` (`blastbench hob --out`).
 
 ## What would judge it
 
