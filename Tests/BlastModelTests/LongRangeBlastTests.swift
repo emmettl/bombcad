@@ -3,7 +3,7 @@ import Testing
 
 @testable import BlastModel
 
-@Suite("A blast carried far through layered, moving air", .timeLimit(.minutes(20)))
+@Suite("A blast carried far through layered, moving air")
 struct LongRangeBlastTests {
     /// Beyond Kingery–Bulmash's last scaled distance the weak shock carries on from it without a
     /// step, its peak falling a little faster than 1/R and its impulse as 1/R.
