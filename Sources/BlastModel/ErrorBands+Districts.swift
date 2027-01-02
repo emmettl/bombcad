@@ -78,15 +78,16 @@ extension ValidationTables {
             quote: "both pass the tenths test on the new terms, at skill 0.653"),
         // The live blast wave against Beirut's 4 m runs it was not fitted to, cell by cell at 2 m
         // (`LiveWave.standing`; emmettl/bombcad-work#112 item 2): peaks within ×1.25 in sight and
-        // shielded, and the shielded arrivals' mean error beyond 200 m.
+        // shielded, with the charge's factor of 2 January 2027, and the shielded arrivals' mean
+        // error beyond 200 m, which the factor leaves alone.
         Figure(
-            id: "liveWavePeakSight", low: 0.91, high: 0.91,
-            document: "live-wave.md#judged-against-the-solver-1-november-2026",
-            quote: "×1.02, 91%, 97% within ×1.5"),
+            id: "liveWavePeakSight", low: 0.94, high: 0.94,
+            document: "live-wave.md#large-charges-2-january-2027",
+            quote: "×1.04, 94%, 97% within ×1.5"),
         Figure(
-            id: "liveWavePeakShielded", low: 0.68, high: 0.68,
-            document: "live-wave.md#judged-against-the-solver-1-november-2026",
-            quote: "×1.02, 68%, 90% within ×1.5"),
+            id: "liveWavePeakShielded", low: 0.70, high: 0.70,
+            document: "live-wave.md#large-charges-2-january-2027",
+            quote: "×1.05, 70%, 91% within ×1.5"),
         Figure(
             id: "liveWaveArrivalShielded", low: 0.013, high: 0.054,
             document: "live-wave.md#judged-against-the-solver-1-november-2026",
@@ -98,12 +99,12 @@ extension ValidationTables {
         // error beyond 200 m.
         Figure(
             id: "liveWaveLearnedPeakSight", low: 0.96, high: 0.96,
-            document: "live-wave.md#adopted-as-the-default-2-november-2026",
+            document: "live-wave.md#large-charges-2-january-2027",
             quote: "×0.97, 96%, 99% within ×1.5"),
         Figure(
-            id: "liveWaveLearnedPeakShielded", low: 0.70, high: 0.70,
-            document: "live-wave.md#adopted-as-the-default-2-november-2026",
-            quote: "×1.00, 70%, 91% within ×1.5"),
+            id: "liveWaveLearnedPeakShielded", low: 0.71, high: 0.71,
+            document: "live-wave.md#large-charges-2-january-2027",
+            quote: "×1.02, 71%, 92% within ×1.5"),
         Figure(
             id: "liveWaveLearnedNearShielded", low: 0.23, high: 0.38,
             document: "live-wave.md#adopted-as-the-default-2-november-2026",

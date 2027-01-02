@@ -193,7 +193,7 @@ struct ExplorerTests {
             #expect(ExplorerWords.legend(layer).count >= 2)
         }
         #expect(ExplorerWords.Layer.glass.level == .approximation)
-        // The refined wave: 96% and 70% within ×1.25; the plain wave 91% and 68%.
+        // The refined wave: 96% and 71% within ×1.25; the plain wave 94% and 70%.
         #expect(
             ExplorerWords.howSure(.wave).contains("19 places in 20 in the open and 7 places in 10 behind"))
         #expect(ExplorerWords.howSure(.wave, refinedWave: false).contains("9 places in 10 in the open"))

@@ -92,7 +92,10 @@ extension LiveWaveJudge {
         plan: LiveWave.Plan, features: [Float], targets: [Float], sight: [Float]
     ) {
         let plan = k > 1 ? coarsened(run.plan, by: k) : run.plan
-        let field = LiveWave.field(plan: plan, charge: run.charge, mass: run.mass)
+        // The wave the refinement was trained on: without the charge's term.
+        let field = LiveWave.field(
+            plan: plan, charge: run.charge, mass: run.mass,
+            coefficients: LiveWave.Coefficients.fitted.withoutCharge)
         let features = LiveWave.features(field: field, plan: plan, charge: run.charge, mass: run.mass)
         let (nx, ny) = (plan.columns, plan.rows)
         let count = nx * ny

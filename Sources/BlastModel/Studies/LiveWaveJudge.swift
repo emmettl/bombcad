@@ -4,7 +4,7 @@ import simd
 /// The live blast wave (`LiveWave`) against BombCAD's own 4 m district runs (docs/live-wave.md).
 ///
 /// `blastmodel live-wave-judge --runs dir[,dir…] [--only id,id…] [--layouts beirut|made]
-/// [--coefficients fitted|none|file.json] [--samples out.tsv [--every 5]] [--out judged.json]`:
+/// [--coefficients fitted|first|none|file.json] [--samples out.tsv [--every 5]] [--out judged.json]`:
 /// each run folder that `scenebench field-export` wrote (its plan in `inputs.npy`, its peak at 2 m
 /// in `targets.npy` and `mask.npy`, and with `--arrival` its arrival in `arrival.npy`), the live
 /// wave worked out on the run's own plan and set against it, cell by cell, by distance and by
@@ -241,6 +241,8 @@ package enum LiveWaveJudge {
         let coefficientName = value("coefficients") ?? "fitted"
         switch coefficientName {
         case "fitted": coefficients = .fitted
+        // The terms of 1 November 2026, without the charge's term of 2 January 2027.
+        case "first": coefficients = .firstFit
         case "none": coefficients = .none
         default:
             coefficients = try JSONDecoder().decode(

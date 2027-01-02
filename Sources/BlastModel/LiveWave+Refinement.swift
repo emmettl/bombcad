@@ -129,7 +129,8 @@ extension LiveWave {
                     let peak: Double
                     let arrival: Double
                     if reached {
-                        peak = Double(field.peak[n])
+                        // The wave it was trained on: without the charge's term.
+                        peak = Double(field.peak[n]) * exp(-Double(field.chargeCorrection))
                         arrival = Double(field.arrival[n])
                     } else {
                         let kb = table.at(logZ: logZStraight)
@@ -199,6 +200,9 @@ extension LiveWave {
         var refined = field
         let limits = Refinement.limits
         let straight = field.straight
+        // The network's corrections are over the wave without the charge's term; where taken whole
+        // they replace that term, and beyond the blend the term stands alone.
+        let charge = field.chargeCorrection
         let decay = DecayTable.shared
         refined.arrival.withUnsafeMutableBufferPointer { arrival in
             refined.peak.withUnsafeMutableBufferPointer { peak in
@@ -211,9 +215,9 @@ extension LiveWave {
                                 let m = i + columns * j
                                 let w = Refinement.weight(at: straight[n], blend: blend)
                                 guard w > 0 else { continue }
-                                let dp = w * min(max(outs[0][m], -limits[0]), limits[0])
+                                let dp = w * (min(max(outs[0][m], -limits[0]), limits[0]) - charge)
                                 let da = w * min(max(outs[1][m], -limits[1]), limits[1])
-                                let di = w * min(max(outs[2][m], -limits[2]), limits[2])
+                                let di = w * (min(max(outs[2][m], -limits[2]), limits[2]) - charge)
                                 peak[n] *= exp(dp)
                                 arrival[n] *= exp(da)
                                 // The pulse kept where the impulse moves with the peak.

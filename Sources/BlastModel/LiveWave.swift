@@ -18,6 +18,8 @@ import simd
 /// Friedlander decay that gives its impulse. A fitted correction (`Coefficients`) takes the peak
 /// and the arrival towards BombCAD's own 4 m district runs, by the scaled length and by how much
 /// longer the path is than the straight line (`ln(L/R)`, 0 in sight): the shadow behind buildings.
+/// Since 2 January 2027 the peak also takes a factor for the charge's size, because a 4 m run
+/// resolves a large charge's wave better than a small one's (`Coefficients.chargeCorrection`).
 public enum LiveWave {
     // MARK: - The plan
 
@@ -96,34 +98,79 @@ public enum LiveWave {
     /// `peak[0] + peak[1] x + peak[2] x² + peak[3] s + peak[4] s x`, and of the arrival,
     /// `arrival[0] + arrival[1] x + arrival[2] s`, where x is ln Z of the path and s is ln(L/R), the
     /// path's excess over the straight line (0 in sight). Each held at its fitted range's ends.
+    /// With `charge`, the peak's logarithm also takes `charge[0] + charge[1] k` over the whole
+    /// field, where k = ln(4 m / W^(1/3)) is the 4 m runs' cell over the charge's length, held at
+    /// `chargeRange`'s ends (`chargeCorrection`).
     public struct Coefficients: Sendable, Codable, Equatable {
         public var peak: [Double]
         public var arrival: [Double]
         /// The range of ln Z and of s they were fitted over.
         public var logZRange: ClosedRange<Double>
         public var excessRange: ClosedRange<Double>
+        /// The charge's size term on the peak, and the range of k it was fitted over (none: no
+        /// such term, as before 2 January 2027).
+        public var charge: [Double]?
+        public var chargeRange: ClosedRange<Double>?
 
         public init(
             peak: [Double], arrival: [Double], logZRange: ClosedRange<Double>,
-            excessRange: ClosedRange<Double>
+            excessRange: ClosedRange<Double>, charge: [Double]? = nil, chargeRange: ClosedRange<Double>? = nil
         ) {
             precondition(peak.count == 5 && arrival.count == 3, "five peak terms and three arrival terms")
+            precondition(
+                charge == nil || (charge?.count == 2 && chargeRange != nil),
+                "two charge terms and their range")
             self.peak = peak
             self.arrival = arrival
             self.logZRange = logZRange
             self.excessRange = excessRange
+            self.charge = charge
+            self.chargeRange = chargeRange
         }
 
         /// Kingery–Bulmash along the path, uncorrected.
         public static let none = Coefficients(
             peak: [0, 0, 0, 0, 0], arrival: [0, 0, 0], logZRange: -3...6, excessRange: 0...3)
 
-        /// Fitted on 4 m runs of made-up districts, Beirut held out (Scripts/fit-live-wave.py,
-        /// 1 November 2026; docs/live-wave.md): the peak on the 150 runs of the learned field's
-        /// dataset, the arrival on 16 of them run again with `field-export --arrival`.
-        public static let fitted = Coefficients(
+        /// The terms of 1 November 2026 (Scripts/fit-live-wave.py; docs/live-wave.md), fitted on
+        /// 4 m runs of made-up districts of 0.05–2 kt, Beirut held out: the peak on the 150 runs of
+        /// the learned field's dataset, the arrival on 16 of them run again with `field-export
+        /// --arrival`. The learned refinement was trained on this wave, so its inputs and targets
+        /// stay this wave's (`Refinement`, `LiveWaveFeatures`). Without the charge's term it reads
+        /// the runs' peaks ×1.1–1.15 high at 50–100 t and ×0.8–0.9 low at 3–10 kt.
+        public static let firstFit = Coefficients(
             peak: [-1.0020, 0.8414, -0.2012, 0.3024, 0.6488], arrival: [-0.1176, 0.0381, -0.1717],
             logZRange: 0.8631...3.3249, excessRange: 0...0.1057)
+
+        /// The app's: `firstFit` with the charge's term fitted on 2 January 2027 on the residual of
+        /// the same 150 runs and five more of made-up districts at 3 and 10 kt, Beirut held out
+        /// (`fit-live-wave.py --charge`; docs/live-wave.md, "Large charges"). It raises the peak
+        /// ×1.28 at 10 kt and lowers it ×0.88 at 46 t, held beyond.
+        public static let fitted: Coefficients = {
+            var c = firstFit
+            c.charge = [-0.6053, -0.2134]
+            c.chargeRange = -3.9864 ... -2.2249
+            return c
+        }()
+
+        /// These terms without the charge's.
+        public var withoutCharge: Coefficients {
+            var c = self
+            c.charge = nil
+            c.chargeRange = nil
+            return c
+        }
+
+        /// The charge's term on the peak's logarithm for `mass` kg of TNT: 0 without one.
+        public func chargeCorrection(mass: Double) -> Double {
+            guard let charge, let chargeRange else { return 0 }
+            let k = log(Self.chargeCell / cbrt(max(mass, 1e-6)))
+            let held = min(max(k, chargeRange.lowerBound), chargeRange.upperBound)
+            return charge[0] + charge[1] * held
+        }
+
+        /// The cells of the runs the charge's term was fitted on, m.
+        public static let chargeCell = 4.0
 
         func peakCorrection(logZ: Double, excess: Double) -> Double {
             let x = min(max(logZ, logZRange.lowerBound), logZRange.upperBound)
@@ -165,6 +212,10 @@ public enum LiveWave {
         /// (in `seconds` as well).
         public var refined = false
         public var refinementSeconds: Double = 0
+        /// The charge's term taken on every cell's peak, as a logarithm
+        /// (`Coefficients.chargeCorrection`): 0 without one. The learned refinement, trained on the
+        /// wave without it, sees and corrects the peak without it.
+        public var chargeCorrection: Float = 0
 
         /// The overpressure at cell `n` at time `t`, Pa: nothing before the front, the Friedlander
         /// pulse through its positive phase, nothing after it.
@@ -213,6 +264,7 @@ public enum LiveWave {
         let count = plan.columns * plan.rows
         let root = cbrt(max(mass, 1e-6))
         let table = Table.shared
+        let chargeLog = coefficients.chargeCorrection(mass: mass)
         var arrival = [Float](repeating: .infinity, count: count)
         var peak = [Float](repeating: 0, count: count)
         var duration = [Float](repeating: 0, count: count)
@@ -233,8 +285,9 @@ public enum LiveWave {
                                 arrival[n] = Float(
                                     kb.scaledArrival * root
                                         * exp(coefficients.arrivalCorrection(logZ: logZ, excess: excess)))
-                                peak[n] = Float(
-                                    kb.peak * exp(coefficients.peakCorrection(logZ: logZ, excess: excess)))
+                                let peakLog =
+                                    coefficients.peakCorrection(logZ: logZ, excess: excess) + chargeLog
+                                peak[n] = Float(kb.peak * exp(peakLog))
                                 duration[n] = Float(kb.scaledDuration * root)
                                 decay[n] = Float(kb.decay)
                             }
@@ -247,7 +300,8 @@ public enum LiveWave {
         return Field(
             columns: plan.columns, rows: plan.rows, cell: plan.cell, arrival: arrival, peak: peak,
             duration: duration, decay: decay, path: path, straight: straight, lastArrival: last,
-            pathSeconds: pathSeconds, seconds: (ContinuousClock.now - start) / .seconds(1))
+            pathSeconds: pathSeconds, seconds: (ContinuousClock.now - start) / .seconds(1),
+            chargeCorrection: Float(chargeLog))
     }
 
     // MARK: - The paths

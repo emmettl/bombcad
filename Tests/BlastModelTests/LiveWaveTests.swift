@@ -153,6 +153,49 @@ struct LiveWaveTests {
         }
         #expect(LiveWave.Table.decay(0.6) == 0)
     }
+
+    @Test("The charge's term raises a 10 kt wave's peaks ×1.28, lowers a 50 t one's, and is held beyond")
+    func chargeTerm() {
+        let c = LiveWave.Coefficients.fitted
+        #expect(abs(exp(c.chargeCorrection(mass: 1e7)) - 1.28) < 0.01)
+        #expect(abs(exp(c.chargeCorrection(mass: 46_000)) - 0.88) < 0.01)
+        // Held at the fitted range's ends: 100 kt as 10 kt, 1 t as 46 t.
+        #expect(c.chargeCorrection(mass: 1e8) == c.chargeCorrection(mass: 1e7 * 1.0001))
+        #expect(c.chargeCorrection(mass: 1000) == c.chargeCorrection(mass: 45_000))
+        // Rising with the charge in between.
+        #expect(c.chargeCorrection(mass: 3e6) > c.chargeCorrection(mass: 1e6))
+        #expect(c.withoutCharge.chargeCorrection(mass: 1e7) == 0)
+        #expect(LiveWave.Coefficients.firstFit == c.withoutCharge)
+    }
+
+    @Test("The charge's term scales every peak alike and leaves the times")
+    func chargeField() {
+        let plan = Self.plan(101, blocks: [(60, 40, 64, 60, 15)])
+        let charge = SIMD3<Float>(120, 200, 0)
+        let mass = 5e6
+        let with = LiveWave.field(plan: plan, charge: charge, mass: mass)
+        let without = LiveWave.field(
+            plan: plan, charge: charge, mass: mass, coefficients: LiveWave.Coefficients.fitted.withoutCharge)
+        let factor = Float(exp(LiveWave.Coefficients.fitted.chargeCorrection(mass: mass)))
+        #expect(abs(with.chargeCorrection - log(factor)) < 1e-6 && without.chargeCorrection == 0)
+        var checked = 0
+        for n in with.peak.indices where with.arrival[n].isFinite {
+            #expect(abs(with.peak[n] / without.peak[n] / factor - 1) < 1e-5)
+            #expect(with.arrival[n] == without.arrival[n] && with.duration[n] == without.duration[n])
+            checked += 1
+        }
+        #expect(checked > 8000)
+    }
+
+    @Test("Coefficients written before the charge's term read back without one")
+    func chargeCodable() throws {
+        let old = #"{"peak":[1,2,3,4,5],"arrival":[1,2,3],"logZRange":[0,1],"excessRange":[0,1]}"#
+        let read = try JSONDecoder().decode(LiveWave.Coefficients.self, from: Data(old.utf8))
+        #expect(read.charge == nil && read.chargeCorrection(mass: 1e7) == 0)
+        let again = try JSONDecoder().decode(
+            LiveWave.Coefficients.self, from: JSONEncoder().encode(LiveWave.Coefficients.fitted))
+        #expect(again == LiveWave.Coefficients.fitted)
+    }
 }
 
 /// The live wave's learned refinement (emmettl/bombcad-work#115), with stand-in networks on the
@@ -193,9 +236,15 @@ struct LiveWaveRefinementTests {
     static let plan = LiveWaveTests.plan(75, blocks: [(40, 30, 44, 50, 12)])
     static let charge = SIMD3<Float>(100, 150, 0)
 
+    /// The wave the refinement was trained on: without the charge's term.
+    static func trainedOn(mass: Double = 1000) -> LiveWave.Field {
+        LiveWave.field(
+            plan: plan, charge: charge, mass: mass, coefficients: LiveWave.Coefficients.fitted.withoutCharge)
+    }
+
     @Test("A correction of nothing is the wave as it was, to the bit")
     func nothing() throws {
-        let field = LiveWave.field(plan: Self.plan, charge: Self.charge, mass: 1000)
+        let field = Self.trainedOn()
         let network = Constant([0, 0, 0])
         let refined = try LiveWave.Refinement(network: network).refined(
             field, plan: Self.plan, charge: Self.charge, mass: 1000)
@@ -209,7 +258,7 @@ struct LiveWaveRefinementTests {
 
     @Test("The peak, arrival and impulse take their corrections, the impulse through the decay")
     func corrections() throws {
-        let field = LiveWave.field(plan: Self.plan, charge: Self.charge, mass: 1000)
+        let field = Self.trainedOn()
         let (dp, da, di): (Float, Float, Float) = (log(1.5), log(0.9), log(1.2))
         let refined = try LiveWave.Refinement(network: Constant([dp, da, di])).refined(
             field, plan: Self.plan, charge: Self.charge, mass: 1000)
@@ -229,7 +278,7 @@ struct LiveWaveRefinementTests {
 
     @Test("An impulse more than a pulse of no decay holds stretches the positive phase")
     func stretched() throws {
-        let field = LiveWave.field(plan: Self.plan, charge: Self.charge, mass: 1000)
+        let field = Self.trainedOn()
         let refined = try LiveWave.Refinement(network: Constant([0, 0, 1.2])).refined(
             field, plan: Self.plan, charge: Self.charge, mass: 1000)
         var stretched = 0
@@ -254,7 +303,7 @@ struct LiveWaveRefinementTests {
 
     @Test("Corrections are held within their limits")
     func limits() throws {
-        let field = LiveWave.field(plan: Self.plan, charge: Self.charge, mass: 1000)
+        let field = Self.trainedOn()
         let refined = try LiveWave.Refinement(network: Constant([5, -5, 0])).refined(
             field, plan: Self.plan, charge: Self.charge, mass: 1000)
         let n = 10 + 75 * 37
@@ -264,7 +313,7 @@ struct LiveWaveRefinementTests {
 
     @Test("The inputs are the plan's and the wave's own, and a field model is not a refinement")
     func features() throws {
-        let field = LiveWave.field(plan: Self.plan, charge: Self.charge, mass: 1000)
+        let field = Self.trainedOn()
         let features = LiveWave.features(field: field, plan: Self.plan, charge: Self.charge, mass: 1000)
         let count = 75 * 75
         #expect(features.count == LiveWave.Refinement.inputs.count * count)
@@ -287,7 +336,7 @@ struct LiveWaveRefinementTests {
     @Test("A training pair's targets are the logs of the run's over the wave's, on its plan and coarsened")
     func pairs() {
         let plan = Self.plan
-        let field = LiveWave.field(plan: plan, charge: Self.charge, mass: 1000)
+        let field = Self.trainedOn()
         let count = plan.columns * plan.rows
         let impulse = (0..<count).map { n in
             field.peak[n] * field.duration[n] * Float(LiveWave.DecayTable.share(Double(field.decay[n])))
@@ -324,7 +373,7 @@ struct LiveWaveRefinementTests {
         #expect(LiveWave.Refinement.weight(at: 1200, blend: blend) == 0)
         #expect(LiveWave.Refinement.weight(at: 5000, blend: nil) == 1)
         // On a plan 300 m across, a blend from 100 m to 200 m: whole near, none beyond.
-        let field = LiveWave.field(plan: Self.plan, charge: Self.charge, mass: 1000)
+        let field = Self.trainedOn()
         let refined = try LiveWave.Refinement(network: Constant([log(2), 0, 0]), blend: 100...200).refined(
             field, plan: Self.plan, charge: Self.charge, mass: 1000)
         var near = 0
@@ -342,6 +391,36 @@ struct LiveWaveRefinementTests {
             }
         }
         #expect(near > 100 && far > 100)
+    }
+
+    @Test("The refinement sees the wave without the charge's term, and replaces it where taken")
+    func chargeTerm() throws {
+        for mass in [1000.0, 5e6] {
+            let field = LiveWave.field(plan: Self.plan, charge: Self.charge, mass: mass)
+            let trained = Self.trainedOn(mass: mass)
+            #expect(field.chargeCorrection != 0)
+            // The network's inputs are the same whether the wave has the term or not.
+            let a = LiveWave.features(field: field, plan: Self.plan, charge: Self.charge, mass: mass)
+            let b = LiveWave.features(field: trained, plan: Self.plan, charge: Self.charge, mass: mass)
+            #expect(zip(a, b).allSatisfy { abs($0 - $1) <= 1e-5 * max(1, abs($1)) })
+            // A correction of nothing, blended from 100 m to 200 m: the trained-on wave near, the
+            // wave with its term beyond.
+            let refined = try LiveWave.Refinement(network: Constant([0, 0, 0]), blend: 100...200).refined(
+                field, plan: Self.plan, charge: Self.charge, mass: mass)
+            var near = 0
+            var far = 0
+            for n in field.peak.indices where field.arrival[n].isFinite {
+                if field.straight[n] <= 100 {
+                    #expect(abs(refined.peak[n] / trained.peak[n] - 1) < 1e-5)
+                    #expect(abs(refined.decay[n] - trained.decay[n]) < 1e-4)
+                    near += 1
+                } else if field.straight[n] >= 200 {
+                    #expect(refined.peak[n] == field.peak[n] && refined.decay[n] == field.decay[n])
+                    far += 1
+                }
+            }
+            #expect(near > 100 && far > 100)
+        }
     }
 
     @Test("A refinement's weights file reads back, without group norms")

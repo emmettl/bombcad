@@ -478,6 +478,38 @@ reported and never filled.
 
 Its standing stays illustrative (`LiveWave.Refinement.standing`, worded from the figures here).
 
+## Large charges (2 January 2027)
+
+At 3 and 10 kt the live wave read peaks low, ×0.73–0.95 of the runs' on the median of each run,
+because its correction had no term for the charge's size (see [the fast models at 3 and 10
+kt](large-yield-checks.md#the-live-wave)). A 4 m cell is coarse against a 50 t charge and fine
+against a 10 kt one, and the runs' peaks follow. The correction now carries a factor
+exp(k0 + k1 k) on the peak, where k = ln(4 m / W^(1/3)), held between 46 t and 10 kt, with
+k0 = −0.6053 and k1 = −0.2134 (`LiveWave.Coefficients.charge`), fitted by
+`Scripts/fit-live-wave.py --charge` on the made-up districts' runs with Beirut held out. It raises
+a 10 kt wave's peaks ×1.28 and lowers a 46 t wave's ×0.88. The terms of 1 November are kept as
+`LiveWave.Coefficients.firstFit`, and `live-wave-judge --coefficients first` uses them.
+
+The learned refinement was trained on the wave without the factor, so it is still given that
+wave, and where it is taken whole, within 700 m, its corrections replace the factor. From 1,200 m
+out the factor stands alone, and between the two each counts by its share.
+
+On Beirut's 50 runs, held out, peaks over all distances, as in the tables above (median, within
+×1.25, within ×1.5):
+
+| | In sight | Shielded |
+|---|---|---|
+| The live wave, terms of 1 November | ×1.02, 91%, 97% within ×1.5 | ×1.02, 68%, 90% within ×1.5 |
+| The live wave, with the charge's factor | ×1.04, 94%, 97% within ×1.5 | ×1.05, 70%, 91% within ×1.5 |
+| Refined as adopted, terms of 1 November | ×0.97, 96%, 99% within ×1.5 | ×1.00, 70%, 91% within ×1.5 |
+| Refined as adopted, with the charge's factor | ×0.97, 96%, 99% within ×1.5 | ×1.02, 71%, 92% within ×1.5 |
+
+On the eight runs at 3 and 10 kt (Beirut at the port and three made-up districts), the live wave
+alone came within ×1.25 on 81% of cells in sight and 65% behind buildings, against 67% and 57%
+before; refined, on 84% and 71%, against 87% and 63%. The arrivals are unchanged: at 3–10 kt they
+come 2–4% early, and a factor for them, fitted the same way, made Beirut's as late as they had
+been early, so it was not kept.
+
 ## Using it
 
 - **In the app:** Simulation ▸ Show Live Blast Wave (⌥⌘B), before a run. A bar under the view has:
@@ -525,6 +557,9 @@ Its standing stays illustrative (`LiveWave.Refinement.standing`, worded from the
 - **The paths hug the surface,** as described above.
 - **Close in, within 200 m behind buildings,** the peaks read high, up to ×1.7, and the arrivals
   up to 10% early.
+- **The charge's factor rests on four layouts above 2 kt,** three of them in its fit, and on
+  4 m runs throughout. Beirut's peaks at 3 and 10 kt now read ×1.11–1.12 high on the median, and
+  the arrivals there 2–4% early.
 
 ## Next
 

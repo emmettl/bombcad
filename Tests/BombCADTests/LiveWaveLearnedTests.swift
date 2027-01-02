@@ -173,9 +173,11 @@ struct LiveWaveLearnedTests {
         let refined = try #require(model.liveWave)
         #expect(refined.refined && refined.refinementSeconds > 0)
         #expect(model.liveWaveStatus.contains("refined by the learned model"))
+        // Taken whole, the refinement replaces the charge's factor: twice the wave it was trained on.
+        let ratio = 2 * exp(-plain.chargeCorrection)
         var checked = 0
         for n in plain.peak.indices where plain.arrival[n].isFinite && plain.peak[n] > 0 {
-            #expect(abs(refined.peak[n] / plain.peak[n] - 2) < 1e-4)
+            #expect(abs(refined.peak[n] / plain.peak[n] - ratio) < 1e-4 * ratio)
             #expect(refined.arrival[n] == plain.arrival[n])
             checked += 1
         }
