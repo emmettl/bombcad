@@ -8,15 +8,18 @@ import SwiftUI
 struct CloudSection: View {
     @Bindable var model: SimulationModel
 
+    // Apart from `body`: concatenated inside it, Swift 6.4.4 gives up type-checking the section.
+    private static let enabledHelp =
+        "Hands the hot gas left at the end of the run over to a model of a rising buoyant "
+        + "cloud, and follows it for minutes after in a standard atmosphere, spreading and "
+        + "drifting downwind once it stops rising. Illustrative: "
+        + "its top is within 4% on average of those measured over 22 TNT detonations for "
+        + "their first two minutes, with afterburning."
+
     var body: some View {
         Section("Rise and cloud") {
             Toggle("Fireball's rise and cloud", isOn: enabled)
-                .help(
-                    "Hands the hot gas left at the end of the run over to a model of a rising buoyant "
-                        + "cloud, and follows it for minutes after in a standard atmosphere, spreading and "
-                        + "drifting downwind once it stops rising. Illustrative: "
-                        + "its top is within 4% on average of those measured over 22 TNT detonations for "
-                        + "their first two minutes, with afterburning.")
+                .help(Self.enabledHelp)
             if let spec = model.cloudSpec {
                 StandingRow(model: model, kinds: [.cloud])
                 if spec.sounding == nil {
