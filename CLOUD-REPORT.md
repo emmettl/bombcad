@@ -37,3 +37,22 @@ Built and tested on Linux only (BlastModel); nothing with Metal was built or run
 - Not carried: the live drag's GPU preview (`LiveDrag.metal`, `predictLoad`) and `ChargeInference`
   still take surface bursts. The app needs a Mac build (`make ship` would run the affected app suites).
 - The image-charge impulse added above the triple point is this model's own assumption, not the UFC's.
+
+## Round 2 (2 January 2027): after the Studio's air-model comparison
+
+- Fixed: before the Mach front forms, a point at the ground now takes Figure 2-9/2-10's ground
+  reflected values instead of the free-air wave (the Studio's first finding, agreed). They give way
+  to the direct wave over 0.2 m/kg^(1/3) above the ground; the Mach-front ramp is gone (Figure 2-9 is
+  continuous where the front forms). New test "Before the Mach front forms, a wall's foot takes the
+  ground's reflected pressure"; the wall-height smoothness test now asks only for no jump (the
+  ground's values and the direct wave's now differ by up to 3 times over 0.2 m/kg^(1/3)).
+- The Mach ring (second finding): kept on the UFC's charts. Where plane-shock theory applies (regular
+  reflection, 14–45°), Rankine–Hugoniot normal reflection is a lower bound; Figure 2-9 is at or above
+  it, the air model 6–20% below it. The air model's own validation (closeair, 1 kg, 20 mm cells: 55–66%
+  of Kingery–Bulmash reflected peak at Z 0.5–1) shows the same under-read. So the model's lower ring
+  is not evidence against the UFC. Two Studio reruns on finer cells would settle the rest
+  (docs/height-of-burst.md, "Revised").
+- Tests: HeightOfBurstTests (9), StandingFingerprint, FacadeLoadSurrogate and SurrogateGap suites
+  rerun after the change: 36 tests in 4 suites pass. Only HeightOfBurst.swift changed in the
+  sources, and charges at or below 0.40 m/kg^(1/3) still take the old path, so the rest of the
+  1,149-test suite was not rerun. Doc links pass.
