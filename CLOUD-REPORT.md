@@ -40,6 +40,13 @@ plan Louis agreed for explosions above a kiloton. Written and tested on the Linu
   with height. The table is in the doc.
 - Impulse gains less than the peak, and often falls, because refraction splits the wave into
   separate arrivals.
+- Against Reed's review (OSTI, read after Louis allowed the host): his focus factors are typically
+  2 and at most 3 under a surface inversion, and 1.6 and at most 4 under a jet stream. The
+  gains here, 1.6 to 2.4, fit that range. He also reports that calibration shots fired minutes
+  apart vary by a factor of 1.6.
+- No open sounding exists for Beirut on 4 August 2020: its IGRA record ends in 2007, and
+  Wyoming has none for Beirut or Bet Dagan that day. The nearest are Cyprus's, or ERA5, which
+  needs an account.
 - Beyond 40 m/kg^(1/3) the weak-shock law falls as R^−1.24 at 1 kt, against Reed's R^−1.2 for
   measured long-range blasts (taken from a search summary only).
 
@@ -47,10 +54,8 @@ plan Louis agreed for explosions above a kiloton. Written and tested on the Linu
 
 - **ANSI/ASA S2.20 not used.** It is paywalled, and it is the standard for both the long-range
   decay and refraction. If Louis has a copy, it is the first check.
-- **Not validated against any measured record.** The hosts holding the candidates are closed to
-  the cloud box: OSTI (Reed's Sandia papers), the University of Wyoming soundings (Beirut on
-  4 August 2020), NOAA NCEI, the White Rose repository (Angelides et al. 2023) and DTIC (the large
-  ANFO shots' microbarograph records).
+- **Not validated against any measured record**, only against Reed's summary focus factors.
+  DTIC still blocks downloads, so the large ANFO shots' microbarograph records are out of reach.
 - **Kingery–Bulmash may double-count weather** at its far end, because its field data were taken
   in real air.
 - **Wide-angle limit.** Rays steeper than about 30° arrive late, by 0.16 s at 20 km with an
