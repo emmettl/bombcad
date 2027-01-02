@@ -61,17 +61,42 @@ model is judged against it, or against the full estimate, before it becomes a de
 default is the user's decision. The numerical models are finished where a live layer needs them,
 and otherwise held. Each stage ends with something a user gets, or with a recorded stop. The plan
 as it stood item by item before 11 October 2026, with the account of each step, is in the
-[roadmap history](roadmap-history.md). This page was last refreshed on 23 December 2026, after
-releases 0.7.2 to 0.7.5, 0.8.0 and 0.9.0 ([0.7.2's notes](release-notes/0.7.2.md),
+[roadmap history](roadmap-history.md). This page was last refreshed on 31 December 2026, after
+releases 0.7.2 to 0.7.5, 0.8.0, 0.9.0 and 0.10.0 ([0.7.2's notes](release-notes/0.7.2.md),
 [0.7.3's](release-notes/0.7.3.md), [0.7.4's](release-notes/0.7.4.md),
 [0.7.5's](release-notes/0.7.5.md), [0.8.0's](release-notes/0.8.0.md),
-[0.9.0's](release-notes/0.9.0.md)).
+[0.9.0's](release-notes/0.9.0.md), [0.10.0's](release-notes/0.10.0.md)).
 
 ### At a glance
 
 *Waits on the user* marks a step that needs the user's decision, hands or data.
 
-**Landed since 2 November**
+**Landed since 0.10.0** (25 December 2026; not yet released)
+- **macOS 27:** BombCAD now needs macOS 27, on the user's word of 25 December 2026, and opens and
+  saves projects through the document handling macOS 27 brought to SwiftUI
+  ([`37ef2a16`](https://github.com/emmettl/bombcad/commit/37ef2a16), [`7c9d3054`](https://github.com/emmettl/bombcad/commit/7c9d3054)); the file format is unchanged. 0.10.0 is the last release for
+  macOS 15 and 26.
+- **A spread of outcomes** ([other ways it could go](outcome-spread.md)): the explorer's glass and
+  walls can show five of the full estimate's own draws, from the mildest to the worst
+  ([`bbc1ef38`](https://github.com/emmettl/bombcad/commit/bbc1ef38), [`59a8b8ba`](https://github.com/emmettl/bombcad/commit/59a8b8ba)), and part of the load error is now shared across the district,
+  so the spread is not too narrow ([`5119348d`](https://github.com/emmettl/bombcad/commit/5119348d), the user's decision of 25 December 2026).
+  Illustrative.
+- **A sheeted roof blown off stays off:** a sheet that a lighter blast pulls off its screws is no
+  longer kept on by a heavier one ([`8983798b`](https://github.com/emmettl/bombcad/commit/8983798b), the user's decision of 24 December 2026), and
+  the live drag's learned response was retrained on the new rule ([`73144a0b`](https://github.com/emmettl/bombcad/commit/73144a0b)).
+- **Small charges on coarse cells:** the quick estimate's cell term is taken halfway past the cells
+  it was fitted over, reading 0.81–1.08 of converged runs' peaks at 50 and 500 kg where it read
+  0.62–0.92 ([`8c01656d`](https://github.com/emmettl/bombcad/commit/8c01656d), [small charges on coarse cells](surrogate-first-look.md#small-charges-on-coarse-cells));
+  the estimate now counts the components whose cells lie outside its fit ([`d8c392f4`](https://github.com/emmettl/bombcad/commit/d8c392f4)).
+- **The main view's look:** smooth edges, blocks that sit on the ground, horizon haze and shadows
+  from the deforming structure ([`0b0269d5`](https://github.com/emmettl/bombcad/commit/0b0269d5), [`779d7959`](https://github.com/emmettl/bombcad/commit/779d7959)).
+- **The terrain explosions' crags and scree** ([`809f760c`](https://github.com/emmettl/bombcad/commit/809f760c),
+  [stage 3s](hillside-blast.md#stage-3s-crags-without-plates-or-straight-courses-scree-that-sits-in-shade-and-more-cobbles-24-december-2026)).
+- **Options, off:** fixed concrete supports that yield, by UFC 3-340-02's bilinear backbone
+  ([`f8ad63cb`](https://github.com/emmettl/bombcad/commit/f8ad63cb), [fixed supports that yield](building-envelopes.md#fixed-supports-that-yield)),
+  and edges held part of the way ([`eef27c84`](https://github.com/emmettl/bombcad/commit/eef27c84)).
+
+**Landed 2 November to 0.10.0**
 - **Protective design you can push around** ([protective design](protective-design.md)): the hazard
   to people from thrown glass, and a barrier wall, film or laminated glass and the stand-off dragged
   on the live model, judged against the full estimate
@@ -98,7 +123,7 @@ releases 0.7.2 to 0.7.5, 0.8.0 and 0.9.0 ([0.7.2's notes](release-notes/0.7.2.md
   ([`37457b1f`](https://github.com/emmettl/bombcad/commit/37457b1f)), and File ▸ New Ridge Cut fires
   a notch through a ridge ([`47d105b`](https://github.com/emmettl/bombcad/commit/47d105b)). Rounds
   of look work followed to 14 November 2026
-  ([`540ce86b`](https://github.com/emmettl/bombcad/commit/540ce86b)). Not yet released.
+  ([`540ce86b`](https://github.com/emmettl/bombcad/commit/540ce86b)). Shipped in 0.10.0.
   Illustrative: stylised beds, joints and firings for the eye, not a blast-design aid.
 
 **Landed 24 October to 2 November**
@@ -176,15 +201,16 @@ releases 0.7.2 to 0.7.5, 0.8.0 and 0.9.0 ([0.7.2's notes](release-notes/0.7.2.md
   [the full run's top](hybrid-far-field.md#the-full-runs-top-drains-its-far-loads-25-october-2026)).
 
 **Now**
-- **0.10.0**, with the quarry face and the ridge cut as experimental, illustrative scenes.
+- **The next release**, with the above, is being prepared on the Studio; the app's own save dialog
+  is tried by hand before it is cut.
 - **The terrain explosions until they look strong.** On the user's word of 23 December 2026 the
-  look work carries on after 0.10.0, through what the last rounds left: crags that still read as
-  blocks in straight courses from a little way off, flat scree in shade, and the dust's dark band
-  and haze in places ([stage 3q](hillside-blast.md#stage-3q-weathered-crags-outcrop-ends-without-points-and-crushed-gravel-14-november-2026),
-  [stage 3r](hillside-blast.md#stage-3r-a-dust-bank-with-depth-14-november-2026),
-  [the ridge's 3r](ridge-cut.md#stage-3r-a-plume-that-leans-a-calmer-haze-and-the-crest-out-of-the-fog-14-november-2026)).
-  The ridge crest's bedding lines *wait on the user*. Every frame so far was made offscreen; a
-  look on a real screen comes first.
+  look work carries on through what the last rounds left
+  ([stage 3s, second pass](hillside-blast.md#stage-3s-second-pass-the-crags-top-and-its-beds-lines-24-december-2026)).
+  Every frame since stage 3 was made offscreen or written on Linux: the user's look in the app
+  comes next, and the ridge crest's bedding lines *wait on the user*.
+- **Concrete walls' stiffness:** whether fixed supports that yield become the default *waits on
+  the user*. It brings walls past 0.1° from 0.49 to 0.60 of the detailed model's rotation (median),
+  and the live drag's learned response would need retraining.
 - **The thin client: view on a laptop, solve on the Studio** ([what is
   drawn](distributed-computing.md#what-is-drawn-over-the-scene-24-october-2026)). The run on the
   MacBook *waits on the user*.
@@ -192,15 +218,19 @@ releases 0.7.2 to 0.7.5, 0.8.0 and 0.9.0 ([0.7.2's notes](release-notes/0.7.2.md
 **Next**
 - **One sitting with the devices** *waits on the user*: the iPad as a live estimator on its own
   (the benchmark is built and waits for the device run), the iPad viewer's run over real Wi-Fi,
-  the MacBook run above, and VoiceOver on a real screen
-  ([its checklist](native-interface-review.md#voiceover-on-a-real-screen)).
+  the MacBook run above, VoiceOver on a real screen
+  ([its checklist](native-interface-review.md#voiceover-on-a-real-screen)), and the spread of
+  outcomes seen on a real screen.
+- **Checks shared across several Macs:** built on a branch, not yet tried with a second Mac.
+- **Slow app suites in a full check:** find why some wait 450–615 s behind others; they have a
+  30-minute limit for now ([`f1e31ba1`](https://github.com/emmettl/bombcad/commit/f1e31ba1)).
 - **The learned field model** ([learned models](learned-models.md#field-model-2-in-the-app-23-october-2026)):
   field model 2, an option, off, gives the peak at every storey's façades
   ([`038da0a3`](https://github.com/emmettl/bombcad/commit/038da0a3)). Whether it becomes the
-  default *waits on the user*. Training on the PCs carries on as the learned models' common ground.
+  default *waits on the user*. Training on the PCs carries on as the learned models' common ground,
+  and a generative model of whole outcomes waits on it.
 
 **Later**
-- **A spread of outcomes, shown:** several plausible results at once.
 - **Whole-event simulation** ([whole-event simulation](whole-event.md)): the large-panel block's
   collapse is quoted as a range ([`0dfb4f57`](https://github.com/emmettl/bombcad/commit/0dfb4f57)),
   on a ground with friction ([`bf8b15bc`](https://github.com/emmettl/bombcad/commit/bf8b15bc)) and
