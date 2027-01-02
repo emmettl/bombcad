@@ -21,6 +21,7 @@ import Metal
 //   blastbench pushoff [--specimens 1/.2/.4,1/.4/.3] [--size 50] [--dilatancy 0.5] [--close]
 //   blastbench impact [--tests SS0a-1,SS0b-1] [--layers 16] [--time 0.2] [--beams 0.1] [--map] [--bond ...]
 //   blastbench closeair [--z 0.3,0.5,0.75,1] [--dx 0.02] [--mapped] [--refine 2] [--refine-levels 2]
+//   blastbench hob [--heights 0.8,2,4] [--dx 0.04] [--range 8] [--up 0,0.4] [--out file.csv]   (height of burst against the UFC)
 //   blastbench closein [--tests P1,P7] [--dx 0.05] [--h 0.025] [--time 0.3] [--refine 2] [--afterburn] [--progress] [--bond ...]
 //                      [--trace out-%.csv [--trace-until 0.001]] [--faces] [--energy] [--under] [--skirts]
 //                      [--roomy] [--history out-%.csv]   (open faces 4 m/kg^(1/3) out; the deflection's record)

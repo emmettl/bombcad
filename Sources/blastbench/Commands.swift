@@ -43,6 +43,7 @@ let commands: [String: @Sendable () throws -> Void] = [
     "rubblecost": { try runRubbleCost() },
     "contact": { try runContact() },
     "closeair": { try runCloseAir() },
+    "hob": { try runHeightOfBurst() },
     "gas": { try runGasPressure() },
     "chamber": { try runChamber() },
     "throughput": { try runThroughput() },
