@@ -7,12 +7,16 @@ distance from the charge to each component. The full air model has always handle
 because it solves the air around it. The estimate now follows UFC 3-340-02's method for an air
 burst, taken from the UFC's own chart data.
 
-**Standing: approximation; judged against the air model on 2 January 2027, revised the same day
-([below](#judged-against-the-air-model-2-january-2027)), not yet landed.** The method is the UFC's, and the charts
-are read from the data the UFC publishes, not off a drawing. The estimate's fitted terms were fitted
-on charges near the ground. Against the full air model the ground's peaks read 1.2–1.5 times the
-model's, the same gap before the Mach front forms, where plane-shock theory backs the UFC, as under
-it. Off the ground the two agree within about 15%.
+**Standing: approximation, landed on 2 January 2027 above the full air model.** The method is the
+UFC's, and the charts are read from the data the UFC publishes, not off a drawing. It was landed at
+the user's decision although it does not pass the comparison with the air model
+([below](#judged-against-the-air-model-2-january-2027)): it errs high, and the estimate before it
+ignored a charge's height. At 2 m/kg^(1/3) up, on cells converged to 5 mm, the estimate's ground
+peak is 1.34 times the model's at 1 m/kg^(1/3) out (2.34 against 1.75 of a surface burst) and
+1.39 times under the Mach front at 4 out (2.27 against 1.63). The model reads below plane-shock
+theory at the first point (at least 2.12), and its direct wave is 16% below the UFC's over a
+surface burst; allowing for that, the estimate is still 12–20% high. The estimate's fitted terms
+were fitted on charges near the ground. Off the ground the two agree within about 15%.
 
 ## What changes, and for which charges
 
@@ -189,7 +193,7 @@ What the runs show:
 - **Above the triple point, off the ground, the two agree within about 15%** (0.58–0.74 against
   0.68–0.72 close in), which confirms the direct wave's treatment there.
 
-So the height of burst was not landed. Before it is: take the ground's values from Figure 2-9 at
+So the height of burst was not landed then. What it needed: take the ground's values from Figure 2-9 at
 every angle where a point is within the ground wave's reach, not only under the Mach front; and
 decide, with a measured Mach stem if one can be found, whether the estimate's ring should follow
 the UFC's charts or the air model. The study's numbers are in
@@ -281,7 +285,7 @@ peak at 1 out becomes about 2.09, close to theory's 2.12, and at 4 out about 1.9
 estimate's 2.27. So, measured against the model's own direct wave, the estimate reads about 12%
 high before the front forms and 15–20% high in the ring.
 
-Not landed: the comparison with the full air model has not passed. What would settle it: a free-air
+The comparison with the full air model has not passed, and the estimate was landed with this gap stated (above). What would settle it: a free-air
 run of the model against Figure 2-7 (a charge with no ground), to find where the model's direct
 wave loses its 16%; and then this comparison made over a ground that reflects as the UFC's does, or
 with each factor taken over the model's own free-air burst. The runs' numbers are in
